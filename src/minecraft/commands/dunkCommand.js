@@ -3,6 +3,7 @@ const { formatError } = require("../../contracts/helperFunctions.js");
 const { uploadImage } = require("../../contracts/API/imgurAPI.js");
 const { resolveUsernameOrUUID } = require("../../contracts/API/mowojangAPI.js");
 const { renderDunk } = require("../../contracts/dunkGif.js");
+const { attachmentToken, toMinecraft } = require("../../contracts/imgprev/bridgeMedia.js");
 const { AttachmentBuilder } = require("discord.js");
 
 // Lines in src/minecraft/constants/dunkMessages.json, where {name} is replaced with the player being dunked on.
@@ -56,12 +57,22 @@ class DunkCommand extends minecraftCommand {
       const { username, uuid } = await resolveUsernameOrUUID(target);
       const gif = await renderDunk(uuid, username);
 
-      const uploaded = await uploadImage(/** @type {any} */ (new AttachmentBuilder(gif, { name: `dunk_${username}.gif` })));
-      if (!uploaded) {
+      const sent = await uploadImage(/** @type {any} */ (new AttachmentBuilder(gif, { name: `dunk_${username}.gif` })));
+      if (!sent) {
         throw "Couldn't send the dunk to Discord. Please try again later.";
       }
 
-      this.send(MESSAGES[Math.floor(Math.random() * MESSAGES.length)].replace("{name}", username));
+      const text = MESSAGES[Math.floor(Math.random() * MESSAGES.length)].replace("{name}", username);
+
+      // Put the uploaded GIF's ImgPrev token in the Minecraft line, so players with the mod can see the dunk too.
+      // Discord already has the GIF, so it is relayed the plain text only (otherwise the token comes back as a second copy).
+      const attachment = sent[0]?.attachments.first();
+      const token = toMinecraft() && attachment ? attachmentToken(attachment) : null;
+      if (token) {
+        this.send(`${text} ${token}`, 5, false, text);
+      } else {
+        this.send(text);
+      }
     } catch (error) {
       // Our own messages are strings. Anything else (network errors etc.) gets a plain message and is logged.
       if (typeof error === "string") {

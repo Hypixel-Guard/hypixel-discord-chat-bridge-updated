@@ -106,12 +106,48 @@ async function loadFrames() {
 }
 
 /**
+ * The face (with the hat layer) cut straight out of the player's current skin on Mojang's servers. Avatar services
+ * cache skins and can serve a stale or default (Steve) head, so they are only used when this fails.
+ * @param {string} uuid
+ * @returns {Promise<Canvas.Canvas>} 8x8 face
+ */
+async function loadFaceFromMojang(uuid) {
+  const { data } = await get(`https://sessionserver.mojang.com/session/minecraft/profile/${uuid}`);
+  const textures = data?.properties?.find((/** @type {{ name: string }} */ p) => p.name === "textures");
+  if (!textures) throw new Error("no textures");
+
+  const skinURL = JSON.parse(Buffer.from(textures.value, "base64").toString()).textures?.SKIN?.url;
+  if (!skinURL) throw new Error("no skin");
+
+  const skin = await Canvas.loadImage(skinURL.replace(/^http:/, "https:"));
+  const face = Canvas.createCanvas(8, 8);
+  const ctx = face.getContext("2d");
+  ctx.drawImage(skin, 8, 8, 8, 8, 0, 0, 8, 8);
+
+  // Old 64x32 skins often fill the hat layer with solid colour; Minecraft ignores a fully opaque hat on those.
+  const hat = Canvas.createCanvas(8, 8);
+  hat.getContext("2d").drawImage(skin, 40, 8, 8, 8, 0, 0, 8, 8);
+  const alpha = hat.getContext("2d").getImageData(0, 0, 8, 8).data.filter((_, i) => i % 4 === 3);
+  if (skin.height === 64 || alpha.some((a) => a < 255)) {
+    ctx.drawImage(hat, 0, 0);
+  }
+
+  return face;
+}
+
+/**
  * @param {string} uuid
  * @param {string} username
- * @returns {Promise<Canvas.Image>}
+ * @returns {Promise<Canvas.Image | Canvas.Canvas>}
  */
 async function loadFace(uuid, username) {
-  const urls = [`https://mc-heads.net/avatar/${uuid}/64`, `https://crafatar.com/avatars/${uuid}?size=64&overlay`, `https://minotar.net/helm/${username}/64.png`];
+  try {
+    return await loadFaceFromMojang(uuid);
+  } catch (error) {
+    // fall back to the avatar services
+  }
+
+  const urls = [`https://minotar.net/helm/${username}/64.png`, `https://mc-heads.net/avatar/${uuid}/64`, `https://crafatar.com/avatars/${uuid}?size=64&overlay`];
 
   for (const url of urls) {
     try {
