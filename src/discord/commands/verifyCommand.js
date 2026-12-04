@@ -3,7 +3,7 @@ const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js")
 const hypixelRebornAPI = require("../../contracts/API/HypixelRebornAPI.js");
 const { formatError } = require("../../contracts/helperFunctions.js");
 const updateRolesCommand = require("./updateCommand.js");
-const { writeFileSync, readFileSync } = require("fs");
+const { existsSync, writeFileSync, readFileSync } = require("fs");
 const config = require("../../../config.json");
 const { MessageFlags, SlashCommandBuilder } = require("discord.js");
 
@@ -18,30 +18,41 @@ module.exports = {
 
   execute: async (interaction, extra = {}) => {
     try {
-      const linkedData = readFileSync("data/linked.json");
-      if (!linkedData) {
+      if (!existsSync("data/linked.json")) {
         throw new HypixelDiscordChatBridgeError("The linked data file does not exist. Please contact an administrator.");
       }
 
-      const linked = JSON.parse(linkedData.toString("utf8"));
-      if (!linked) {
+      let linked;
+      try {
+        linked = JSON.parse(readFileSync("data/linked.json", "utf8"));
+      } catch {
         throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
       }
 
-      const linkedRole = guild.roles.cache.get(config.verification.roles.verified.roleId);
-      if (!linkedRole) {
-        throw new HypixelDiscordChatBridgeError("The verified role does not exist. Please contact an administrator.");
+      if (!linked || typeof linked !== "object" || Array.isArray(linked)) {
+        throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
+      }
+
+      if (config.verification.roles.verified.enabled) {
+        const linkedRole = guild.roles.cache.get(config.verification.roles.verified.roleId);
+        if (!linkedRole) {
+          throw new HypixelDiscordChatBridgeError("The verified role does not exist. Please contact an administrator.");
+        }
       }
 
       const username = interaction.options.getString("username");
       const { socialMedia, nickname, uuid } = await hypixelRebornAPI.getPlayer(username);
 
-      const discordUsername = socialMedia.find((media) => media.id === "DISCORD")?.link;
+      const discordUsername = socialMedia?.find((media) => media.id === "DISCORD")?.link;
       if (!discordUsername) {
         throw new HypixelDiscordChatBridgeError(`The player '${nickname}' has not linked their Discord account. Please follow the instructions below.`);
       }
 
-      if (discordUsername.toLowerCase() !== interaction.user.username) {
+      const linkedDiscord = discordUsername.trim().toLowerCase().replace(/^@/, "").replace(/#0$/, "");
+      const currentUsername = interaction.user.username.toLowerCase();
+      const currentTag = interaction.user.tag?.toLowerCase().replace(/#0$/, "");
+
+      if (linkedDiscord !== currentUsername && linkedDiscord !== currentTag) {
         throw new HypixelDiscordChatBridgeError(
           `The player '${nickname}' has linked their Discord account to a different account ('${discordUsername}'). Please follow the instructions below.`
         );
@@ -60,7 +71,7 @@ module.exports = {
         .setAuthor({ name: "Successfully linked!" })
         .setFooter(FOOTER);
 
-      await interaction.editReply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+      await interaction.editReply({ embeds: [embed] });
 
       await updateRolesCommand.execute(interaction);
     } catch (error) {
@@ -70,7 +81,7 @@ module.exports = {
 
       const errorEmbed = new ErrorEmbed(`\`\`\`${error}\`\`\``).setFooter(FOOTER);
 
-      await interaction.editReply({ embeds: [errorEmbed], flags: MessageFlags.Ephemeral });
+      await interaction.editReply({ embeds: [errorEmbed] });
       if (error.includes("Please follow the instructions below.")) {
         const verificationTutorialEmbed = new Embed()
           .setAuthor({ name: "Link with Hypixel Social Media" })

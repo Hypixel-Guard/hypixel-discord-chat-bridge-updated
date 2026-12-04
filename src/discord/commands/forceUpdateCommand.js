@@ -1,4 +1,6 @@
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
+const { SuccessEmbed, FOOTER } = require("../../contracts/embedHandler.js");
+const hypixelRebornAPI = require("../../contracts/API/HypixelRebornAPI.js");
 const updateRolesCommand = require("./updateCommand.js");
 const fs = require("fs");
 
@@ -24,13 +26,18 @@ module.exports = {
   ],
 
   execute: async (interaction, extra = { everyone: false, hidden: false }) => {
-    const linkedData = fs.readFileSync("data/linked.json");
-    if (!linkedData) {
+    if (!fs.existsSync("data/linked.json")) {
       throw new HypixelDiscordChatBridgeError("The linked data file does not exist. Please contact an administrator.");
     }
 
-    const linked = JSON.parse(linkedData.toString("utf8"));
-    if (!linked) {
+    let linked;
+    try {
+      linked = JSON.parse(fs.readFileSync("data/linked.json", "utf8"));
+    } catch {
+      throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
+    }
+
+    if (!linked || typeof linked !== "object" || Array.isArray(linked)) {
       throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
     }
 
@@ -49,10 +56,30 @@ module.exports = {
     }
 
     if (everyone) {
-      const discordIds = Object.values(linked);
+      if (typeof bot === "undefined" || !bot?.username) {
+        throw new HypixelDiscordChatBridgeError("Bot doesn't seem to be connected to Hypixel. Please try again.");
+      }
+
+      const hypixelGuild = await hypixelRebornAPI.getGuild("player", bot.username, { noCaching: true, noCacheCheck: true });
+      if (hypixelGuild === undefined) {
+        throw new HypixelDiscordChatBridgeError("Guild not found.");
+      }
+
+      const discordIds = [...new Set(Object.values(linked))];
+      if (interaction && !extra.hidden) {
+        const progressEmbed = new SuccessEmbed(`Syncing roles for \`${discordIds.length}\` linked users...`).setFooter(FOOTER);
+        await interaction.editReply({ embeds: [progressEmbed] }).catch(() => {});
+      }
+
       for (const discordId of discordIds) {
-        await updateRolesCommand.execute(interaction, { discordId, hidden: extra.hidden });
+        await updateRolesCommand.execute(interaction, { discordId, hidden: true, hypixelGuild });
         console.log(`Updated roles for ${discordId}`);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+
+      if (interaction && !extra.hidden) {
+        const embed = new SuccessEmbed(`Successfully synced roles for \`${discordIds.length}\` linked users!`).setFooter(FOOTER);
+        await interaction.editReply({ embeds: [embed] }).catch(() => {});
       }
     }
   }
