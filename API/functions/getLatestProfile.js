@@ -10,23 +10,43 @@ const { get } = require("axios");
 
 const cache = new Map();
 
+function getBestProfile(allProfiles, uuid) {
+  const validProfiles = allProfiles.filter((a) => a?.members?.[uuid] != null);
+  if (validProfiles.length === 0) {
+    return null;
+  }
+
+  return validProfiles.reduce((best, current) => {
+    const bestXp = best.members[uuid]?.leveling?.experience ?? 0;
+    const currentXp = current.members[uuid]?.leveling?.experience ?? 0;
+
+    if (currentXp !== bestXp) {
+      return currentXp > bestXp ? current : best;
+    }
+
+    return current.selected && !best.selected ? current : best;
+  });
+}
+
 /**
  * @param {string} uuid
  * @param {{
  *  museum?: boolean,
- *  garden?: boolean
+ *  garden?: boolean,
+ *  bestProfile?: boolean
  * }} options
  * @returns {Promise<import("../../types/profiles.js").LatestProfile>}
  */
-async function getLatestProfile(uuid, options = { museum: false, garden: false }) {
+async function getLatestProfile(uuid, options = { museum: false, garden: false, bestProfile: false }) {
   if (!isUuid(uuid)) {
     uuid = await getUUID(uuid).catch((error) => {
       throw error;
     });
   }
 
-  if (cache.has(uuid)) {
-    const data = cache.get(uuid);
+  const cacheKey = options?.bestProfile ? `${uuid}:best` : uuid;
+  if (cache.has(cacheKey)) {
+    const data = cache.get(cacheKey);
 
     if (data.last_save + 300000 > Date.now()) {
       return data;
@@ -50,13 +70,13 @@ async function getLatestProfile(uuid, options = { museum: false, garden: false }
     throw "Player has no SkyBlock profiles.";
   }
 
-  const profileData = allProfiles.find((a) => a.selected) || null;
+  const profileData = options?.bestProfile ? getBestProfile(allProfiles, uuid) : allProfiles.find((a) => a.selected) || null;
   if (profileData == null) {
     throw "Player does not have selected profile.";
   }
 
   const profile = profileData.members[uuid];
-  if (profile === null) {
+  if (profile == null) {
     throw "Uh oh, this player is not in this Skyblock profile.";
   }
 
@@ -68,11 +88,11 @@ async function getLatestProfile(uuid, options = { museum: false, garden: false }
     profile: profile,
     profileData: profileData,
     uuid: uuid,
-    ...(options.museum ? await getMuseum(profileData.profile_id, uuid) : {}),
-    ...(options.garden ? await getGarden(profileData.profile_id) : {})
+    ...(options?.museum ? await getMuseum(profileData.profile_id, uuid) : {}),
+    ...(options?.garden ? await getGarden(profileData.profile_id) : {})
   };
 
-  cache.set(uuid, output);
+  cache.set(cacheKey, output);
 
   // @ts-ignore
   return output;

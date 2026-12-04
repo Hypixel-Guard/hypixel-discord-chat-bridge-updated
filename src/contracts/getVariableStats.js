@@ -46,7 +46,7 @@ async function getPlayerVariableStats(uuid, hypixelGuild = null, player = null, 
 
   if (!skyblock) {
     fetches.push(
-      getLatestProfile(uuid, { museum: true })
+      getLatestProfile(uuid, { museum: true, bestProfile: true })
         .catch(() => ({ profile: null, profileData: null }))
         // @ts-ignore
         .then((s) => (skyblock = s))
