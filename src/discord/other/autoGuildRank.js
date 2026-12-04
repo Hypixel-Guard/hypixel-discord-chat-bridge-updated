@@ -158,7 +158,7 @@ async function runAutoGuildRank() {
         try {
           const [player, skyblock] = await Promise.all([
             hypixelRebornAPI.getPlayer(member.uuid),
-            getLatestProfile(member.uuid, { museum: true }).catch((error) => {
+            getLatestProfile(member.uuid, { museum: true, bestProfile: true }).catch((error) => {
               if (isSkyblockApiError(error)) {
                 throw error;
               }

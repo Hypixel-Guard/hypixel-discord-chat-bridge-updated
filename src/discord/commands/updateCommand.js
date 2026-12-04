@@ -77,7 +77,7 @@ async function updateRoles({ discordId, uuid, hypixelGuild: cachedHypixelGuild =
   const [hypixelGuild, player, skyblock] = await Promise.all([
     cachedHypixelGuild ?? hypixelRebornAPI.getGuild("player", bot.username, { noCaching: true, noCacheCheck: true }),
     hypixelRebornAPI.getPlayer(uuid),
-    getLatestProfile(uuid, { museum: true }).catch((error) => {
+    getLatestProfile(uuid, { museum: true, bestProfile: true }).catch((error) => {
       if (isSkyblockApiError(error)) {
         throw error;
       }
