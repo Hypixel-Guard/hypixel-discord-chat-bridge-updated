@@ -633,12 +633,14 @@ class StateHandler extends eventHandler {
     }
 
     if (this.isCommand(match.groups.message)) {
+      // Never run commands from the bot's own lines: a reply such as "!deport is on cooldown" would otherwise
+      // trigger itself. Commands from Discord users are run by MinecraftManager when they're sent, not from the echo.
+      if (match.groups.username === this.bot.username) {
+        return;
+      }
+
       const officer = match.groups.chatType.includes("Officer");
       if (this.isDiscordMessage(match.groups.message) === true) {
-        if (match.groups.username === this.bot.username) {
-          return;
-        }
-
         const { player, command } = this.getCommandData(match.groups.message);
 
         return this.command.handle(player, command, officer);

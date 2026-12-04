@@ -7,6 +7,9 @@ const { readFileSync } = require("fs");
 // Who gets warped when the command is used from Discord and the sender isn't linked / online.
 const DISCORD_FALLBACK = "VenomSinister";
 
+// Minecraft usernames are 1-16 letters, numbers or underscores.
+const USERNAME_REGEX = /^\w{1,16}$/;
+
 /** IGN of the Minecraft account linked to a Discord user, if any (data/linked.json is uuid -> id, but both directions are handled). */
 async function linkedUsername(discordId) {
   try {
@@ -46,12 +49,19 @@ class warpoutCommand extends minecraftCommand {
         return this.send(`${player} Command is on cooldown`);
       }
 
-      this.isOnCooldown = true;
-
-      const user = this.getArgs(message)[0];
+      // Filter out the empty entries that extra spaces in the message create.
+      const [user] = this.getArgs(message).filter(Boolean);
       if (user === undefined) {
         throw "Please provide a username!";
       }
+
+      // The named player must be a real Minecraft username in every mode, even warrior where it's only used in replies.
+      if (!USERNAME_REGEX.test(user)) {
+        throw "Invalid username.";
+      }
+
+      this.isOnCooldown = true;
+
       // Warpout warrior: talk as if `user` is being warped, but actually warp whoever sent the command.
       // From Discord the sender's own name isn't an IGN: try their linked account, then fall back to VenomSinister.
       const targets = [mode === "warrior" ? player : user];
@@ -61,6 +71,14 @@ class warpoutCommand extends minecraftCommand {
         if (typeof linkedName === "string" && linkedName.length > 0) targets.push(linkedName);
         if (targets.some((name) => name.toLowerCase() === DISCORD_FALLBACK.toLowerCase()) === false) targets.push(DISCORD_FALLBACK);
       }
+
+      // Every name that goes into "/p invite" is checked too: in warrior mode that's the sender, which from Discord
+      // can be a Discord display name rather than an IGN.
+      const validTargets = targets.filter((name) => USERNAME_REGEX.test(name));
+      if (validTargets.length === 0) {
+        throw "Invalid username.";
+      }
+      targets.splice(0, targets.length, ...validTargets);
       let target = targets.shift();
       let giveUp;
       // Go to a normal lobby first: a party can't be warped from Limbo. (SkyBlock isn't an option,
