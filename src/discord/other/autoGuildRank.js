@@ -1,3 +1,4 @@
+const { getLatestProfile } = require("../../../API/functions/getLatestProfile.js");
 const { getPlayerVariableStats } = require("../../contracts/getVariableStats.js");
 const hypixelRebornAPI = require("../../contracts/API/HypixelRebornAPI.js");
 const { titleCaseCamel } = require("../../contracts/helperFunctions.js");
@@ -6,6 +7,15 @@ const config = require("../../../config.json");
 const cron = require("node-cron");
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isSkyblockApiError(error) {
+  if (error instanceof Error) {
+    return true;
+  }
+
+  const message = String(error ?? "");
+  return /failed|throttle|rate limit|api key|try again/i.test(message);
+}
 
 function getRequiredToHave(rule) {
   return rule.requiredToHave ?? Object.keys(rule.requirements ?? {}).length;
@@ -26,15 +36,31 @@ function passesRequirements(stats, rule) {
 
 function shouldApplyRule(stats, rule) {
   const action = String(rule.action ?? "promote").toLowerCase();
-  const passed = passesRequirements(stats, rule);
+  if (action === "demote") {
+    const requirements = getRequirementResults(stats, rule);
+    const passed = requirements.filter(({ passed }) => passed).length;
+    const missing = requirements.filter(({ missing }) => missing).length;
 
-  return action === "demote" ? !passed : passed;
+    return passed + missing < getRequiredToHave(rule);
+  }
+
+  return passesRequirements(stats, rule);
 }
 
 function getRequirementResults(stats, rule) {
   return Object.entries(rule.requirements ?? {}).map(([key, required]) => {
-    const has = Number(stats[key] ?? 0);
-    return { key, required: Number(required), has, passed: has >= Number(required) };
+    const raw = stats?.[key];
+    const missing = raw === null || raw === undefined || raw === "" || typeof raw === "boolean" || Number.isNaN(Number(raw));
+    const has = missing ? NaN : Number(raw);
+    const requiredNum = Number(required);
+
+    return {
+      key,
+      required: requiredNum,
+      has,
+      missing,
+      passed: !missing && Number.isFinite(requiredNum) && has >= requiredNum
+    };
   });
 }
 
@@ -91,7 +117,7 @@ async function runAutoGuildRank() {
     return;
   }
 
-  if (bot === undefined || bot._client?.chat === undefined) {
+  if (bot === undefined || !bot?.username || bot._client?.chat === undefined) {
     console.warn("AutoGuildRank skipped because the Minecraft bot is not connected.");
     return;
   }
@@ -102,7 +128,15 @@ async function runAutoGuildRank() {
   }
 
   const hypixelGuild = await hypixelRebornAPI.getGuild("player", bot.username, { noCaching: true, noCacheCheck: true });
+  if (!hypixelGuild?.members) {
+    console.warn("AutoGuildRank skipped because the guild could not be fetched.");
+    return;
+  }
+
   for (const member of hypixelGuild.members) {
+    let stats = null;
+    let rankChanged = false;
+
     for (const rule of rules) {
       const action = String(rule.action ?? "promote").toLowerCase();
       if (!["promote", "demote"].includes(action)) {
@@ -120,16 +154,45 @@ async function runAutoGuildRank() {
         continue;
       }
 
-      const stats = await getPlayerVariableStats(member.uuid, hypixelGuild);
-      if (!shouldApplyRule(stats, rule)) {
+      if (stats === null) {
+        try {
+          const [player, skyblock] = await Promise.all([
+            hypixelRebornAPI.getPlayer(member.uuid),
+            getLatestProfile(member.uuid, { museum: true }).catch((error) => {
+              if (isSkyblockApiError(error)) {
+                throw error;
+              }
+              return { profile: null, profileData: null };
+            })
+          ]);
+
+          stats = await getPlayerVariableStats(member.uuid, hypixelGuild, player, skyblock);
+        } catch (error) {
+          console.error(`AutoGuildRank failed to fetch stats for ${member.uuid}:`, error);
+          await delay(1500);
+          break;
+        }
+      }
+
+      if (!stats || !shouldApplyRule(stats, rule)) {
         continue;
+      }
+
+      if (bot === undefined || bot._client?.chat === undefined) {
+        console.warn("AutoGuildRank stopped because the Minecraft bot disconnected.");
+        return;
       }
 
       const username = stats.username || (await getUsername(member.uuid));
       bot.chat(`/g ${action} ${username}`);
       await logAutoRank(buildAutoRankEmbed({ action, username, oldRank: member.rank, rule, stats }));
+      rankChanged = true;
       await delay(3000);
       break;
+    }
+
+    if (stats !== null && !rankChanged) {
+      await delay(1500);
     }
   }
 }

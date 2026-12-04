@@ -1,7 +1,7 @@
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
 const { getUUID, getUsername } = require("../../contracts/API/mowojangAPI.js");
 const { SuccessEmbed, ErrorEmbed, FOOTER } = require("../../contracts/embedHandler.js");
-const { readFileSync } = require("fs");
+const { existsSync, readFileSync } = require("fs");
 
 module.exports = {
   name: "linked",
@@ -25,13 +25,18 @@ module.exports = {
 
   execute: async (interaction) => {
     try {
-      const linkedData = readFileSync("data/linked.json");
-      if (linkedData === undefined) {
+      if (!existsSync("data/linked.json")) {
         throw new HypixelDiscordChatBridgeError("The linked data file does not exist. Please contact an administrator.");
       }
 
-      const linked = JSON.parse(linkedData);
-      if (linked === undefined) {
+      let linked;
+      try {
+        linked = JSON.parse(readFileSync("data/linked.json", "utf8"));
+      } catch {
+        throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
+      }
+
+      if (!linked || typeof linked !== "object" || Array.isArray(linked)) {
         throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
       }
 

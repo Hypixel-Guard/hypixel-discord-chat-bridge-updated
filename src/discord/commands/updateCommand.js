@@ -9,8 +9,17 @@ const { MessageFlags, SlashCommandBuilder } = require("discord.js");
 const config = require("../../../config.json");
 const fs = require("fs");
 
-async function updateRoles({ discordId, uuid }) {
-  const member = await guild.members.fetch(discordId);
+function isSkyblockApiError(error) {
+  if (error instanceof Error) {
+    return true;
+  }
+
+  const message = String(error ?? "");
+  return /failed|throttle|rate limit|api key|try again/i.test(message);
+}
+
+async function updateRoles({ discordId, uuid, hypixelGuild: cachedHypixelGuild = null }) {
+  const member = await guild.members.fetch(discordId).catch(() => null);
   if (!member) {
     return;
   }
@@ -18,20 +27,39 @@ async function updateRoles({ discordId, uuid }) {
   if (guild.ownerId === member.user.id) throw new HypixelDiscordChatBridgeError("This user owns the server thus the bot cannot update it");
 
   const verificationRoles = config.verification.roles;
-  const roles = [verificationRoles.guildMember.roleId, ...verificationRoles.custom.flatMap((r) => r.roleId)];
+  const roles = [
+    ...(verificationRoles.guildMember.enabled && verificationRoles.guildMember.roleId ? [verificationRoles.guildMember.roleId] : []),
+    ...verificationRoles.custom
+      .filter((r) => r.enabled !== false && r.roleId)
+      .flatMap((r) => r.roleId)
+      .filter(Boolean)
+  ];
   const addedRoles = [];
 
   if (!uuid) {
-    if (config.verification.nickname.enabled) member.setNickname(null, "Updated Roles");
-    if (verificationRoles.verified.enabled && member.roles.cache.has(verificationRoles.verified.roleId)) {
-      await member.roles.remove(verificationRoles.verified.roleId, "Updated Roles");
-      // console.log("Removed verified role");
+    if (config.verification.nickname.enabled) {
+      await member.setNickname(null, "Updated Roles").catch(() => {});
     }
 
-    throw new HypixelDiscordChatBridgeError("You are not linked to a Minecraft account.");
+    if (verificationRoles.verified.enabled && verificationRoles.verified.roleId && member.roles.cache.has(verificationRoles.verified.roleId)) {
+      await member.roles.remove(verificationRoles.verified.roleId, "Updated Roles");
+    }
+
+    for (const role of roles) {
+      if (member.roles.cache.has(role)) {
+        await member.roles.remove(role, "Updated Roles");
+      }
+    }
+
+    const unverifiedRole = verificationRoles.unverified;
+    if (unverifiedRole?.enabled && unverifiedRole.roleId && !member.roles.cache.has(unverifiedRole.roleId)) {
+      await member.roles.add(unverifiedRole.roleId, "Member unverified");
+    }
+
+    return;
   }
 
-  if (verificationRoles.verified.enabled) {
+  if (verificationRoles.verified.enabled && verificationRoles.verified.roleId) {
     await member.roles.add(verificationRoles.verified.roleId, "Updated Roles");
     addedRoles.push(verificationRoles.verified.roleId);
     // console.log("Added verified role");
@@ -42,10 +70,19 @@ async function updateRoles({ discordId, uuid }) {
     await member.roles.remove(unverifiedRole.roleId, "Member verified");
   }
 
+  if (!cachedHypixelGuild && (typeof bot === "undefined" || !bot?.username)) {
+    throw new HypixelDiscordChatBridgeError("Bot doesn't seem to be connected to Hypixel. Please try again.");
+  }
+
   const [hypixelGuild, player, skyblock] = await Promise.all([
-    hypixelRebornAPI.getGuild("player", bot.username, { noCaching: true, noCacheCheck: true }),
+    cachedHypixelGuild ?? hypixelRebornAPI.getGuild("player", bot.username, { noCaching: true, noCacheCheck: true }),
     hypixelRebornAPI.getPlayer(uuid),
-    getLatestProfile(uuid, { museum: true }).catch(() => ({ profile: null, profileData: null }))
+    getLatestProfile(uuid, { museum: true }).catch((error) => {
+      if (isSkyblockApiError(error)) {
+        throw error;
+      }
+      return { profile: null, profileData: null };
+    })
   ]);
 
   if (hypixelGuild === undefined) {
@@ -56,56 +93,68 @@ async function updateRoles({ discordId, uuid }) {
 
   const guildMember = hypixelGuild.members.find((m) => m.uuid === uuid);
   if (guildMember) {
-    if (verificationRoles.guildMember.enabled) {
+    if (verificationRoles.guildMember.enabled && verificationRoles.guildMember.roleId) {
       await member.roles.add(verificationRoles.guildMember.roleId, "Updated Roles");
       addedRoles.push(verificationRoles.guildMember.roleId);
       // console.log("Added guild member role");
     }
-
-    const guildRank = verificationRoles.custom.find((r) =>
-      r.requirements
-        .filter((req) => r.enabled !== false && req.type === "guildRank")
-        .map((req) => req.value)
-        .includes(guildMember.rank)
-    );
-    if (guildRank && guildRank.enabled !== false) {
-      await member.roles.add(guildRank.roleId, "Updated Roles");
-      addedRoles.push(guildRank.roleId);
-
-      // console.log(`Added ${(await guild.roles.fetch(guildRank.roleId)).name}`);
-    }
   } else {
-    if (verificationRoles.guildMember.enabled) {
+    if (verificationRoles.guildMember.enabled && verificationRoles.guildMember.roleId && member.roles.cache.has(verificationRoles.guildMember.roleId)) {
       await member.roles.remove(verificationRoles.guildMember.roleId, "Updated Roles");
       // console.log("Removed guild member role");
     }
   }
 
   if (verificationRoles.custom.length > 0) {
-    for (const role of verificationRoles.custom.filter((r) => r.requirements.some((req) => req.type !== "guildRank"))) {
-      if (role.enabled === false) {
+    for (const role of verificationRoles.custom) {
+      if (role.enabled === false || !role.roleId || !Array.isArray(role.requirements) || role.requirements.length === 0) {
         continue;
       }
 
-      const meetsRequirements = role.requirements.every((req) => req.value <= stats[req.type]);
-      if (meetsRequirements) {
+      const activeRequirements = role.requirements.filter((req) => req.enabled !== false);
+      if (activeRequirements.length === 0) {
+        continue;
+      }
+
+      const guildRankReqs = activeRequirements.filter((req) => req.type === "guildRank");
+      const statReqs = activeRequirements.filter((req) => req.type !== "guildRank");
+
+      const meetsGuildRank =
+        guildRankReqs.length === 0 || (Boolean(guildMember) && guildRankReqs.some((req) => req.value === guildMember.rank));
+      const meetsStats = statReqs.every((req) => {
+        const statValue = stats[req.type];
+        if (statValue === null || statValue === undefined || typeof statValue === "boolean") {
+          return false;
+        }
+
+        const numericStat = typeof statValue === "string" && statValue.trim() === "" ? NaN : Number(statValue);
+        const numericReq = typeof req.value === "string" && req.value.trim() === "" ? NaN : Number(req.value);
+        if (!Number.isNaN(numericStat) && !Number.isNaN(numericReq)) {
+          return numericReq <= numericStat;
+        }
+
+        return statValue === req.value;
+      });
+
+      if (meetsGuildRank && meetsStats) {
         await member.roles.add(role.roleId, "Updated Roles");
-        addedRoles.push(role.roleId);
-        // console.log(
-        //   `Added ${(await guild.roles.fetch(role.roleId)).name} cuz he meets the requirements for ${role.requirements.map((req) => `${req.type} >= ${req.value}`).join(" and ")}`
-        // );
+        const roleIds = Array.isArray(role.roleId) ? role.roleId : [role.roleId];
+        addedRoles.push(...roleIds);
       }
     }
   }
 
   if (config.verification.nickname.enabled) {
-    member.setNickname(
-      replaceVariables(
-        config.verification.nickname.nickname,
-        Object.fromEntries(Object.entries(stats).map(([key, value]) => [key, typeof value === "number" ? formatNumber(value) : value]))
-      ).replace(/,/g, config.verification.nickname.removeCommas ? "" : ","),
-      "Updated Roles"
-    );
+    const newNickname = replaceVariables(
+      config.verification.nickname.nickname,
+      Object.fromEntries(Object.entries(stats).map(([key, value]) => [key, typeof value === "number" ? formatNumber(value) : value]))
+    )
+      .replace(/,/g, config.verification.nickname.removeCommas ? "" : ",")
+      .slice(0, 32);
+
+    if (member.nickname !== newNickname) {
+      await member.setNickname(newNickname, "Updated Roles").catch(() => {});
+    }
   }
 
   for (const role of roles) {
@@ -120,26 +169,37 @@ async function updateRoles({ discordId, uuid }) {
 module.exports = {
   data: new SlashCommandBuilder().setName("update").setDescription("Update your current roles"),
   verificationCommand: true,
+  requiresBot: true,
 
-  execute: async (interaction, extra = { discordId: null, hidden: false }) => {
+  execute: async (interaction, extra = { discordId: null, hidden: false, hypixelGuild: null }) => {
     try {
-      const linkedData = fs.readFileSync("data/linked.json");
-      if (!linkedData) {
+      if (!fs.existsSync("data/linked.json")) {
         throw new HypixelDiscordChatBridgeError("The linked data file does not exist. Please contact an administrator.");
       }
 
-      const linked = JSON.parse(linkedData.toString());
-      if (!linked) {
+      let linked;
+      try {
+        linked = JSON.parse(fs.readFileSync("data/linked.json", "utf8"));
+      } catch {
+        throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
+      }
+
+      if (!linked || typeof linked !== "object" || Array.isArray(linked)) {
         throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
       }
 
       const discordId = extra.discordId ?? interaction.user.id;
       const uuid = Object.entries(linked).find(([, value]) => value === discordId)?.[0];
       if (!uuid) {
+        await updateRoles({ discordId, uuid: null });
+        if (extra.hidden) {
+          return;
+        }
+
         throw new HypixelDiscordChatBridgeError("You are not linked to a Minecraft account.");
       }
 
-      await updateRoles({ discordId, uuid });
+      await updateRoles({ discordId, uuid, hypixelGuild: extra.hypixelGuild ?? null });
 
       if (!extra.hidden) {
         const updateRole = new SuccessEmbed(
@@ -153,7 +213,7 @@ module.exports = {
       if (!extra.hidden) {
         const errorEmbed = new ErrorEmbed(`\`\`\`${error}\`\`\``).setFooter(FOOTER);
 
-        await interaction.editReply({ embeds: [errorEmbed], flags: MessageFlags.Ephemeral });
+        await interaction.editReply({ embeds: [errorEmbed] });
       }
     }
   },

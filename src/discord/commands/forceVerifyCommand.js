@@ -3,7 +3,7 @@ const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js")
 const hypixelRebornAPI = require("../../contracts/API/HypixelRebornAPI.js");
 const { formatError } = require("../../contracts/helperFunctions.js");
 const updateRolesCommand = require("./updateCommand.js");
-const { writeFileSync, readFileSync } = require("fs");
+const { existsSync, writeFileSync, readFileSync } = require("fs");
 const config = require("../../../config.json");
 
 module.exports = {
@@ -29,19 +29,26 @@ module.exports = {
 
   execute: async (interaction) => {
     try {
-      const linkedData = readFileSync("data/linked.json");
-      if (!linkedData) {
+      if (!existsSync("data/linked.json")) {
         throw new HypixelDiscordChatBridgeError("The linked data file does not exist. Please contact an administrator.");
       }
 
-      const linked = JSON.parse(linkedData.toString("utf8"));
-      if (!linked) {
+      let linked;
+      try {
+        linked = JSON.parse(readFileSync("data/linked.json", "utf8"));
+      } catch {
         throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
       }
 
-      const linkedRole = guild.roles.cache.get(config.verification.roles.verified.roleId);
-      if (!linkedRole) {
-        throw new HypixelDiscordChatBridgeError("The verified role does not exist. Please contact an administrator.");
+      if (!linked || typeof linked !== "object" || Array.isArray(linked)) {
+        throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
+      }
+
+      if (config.verification.roles.verified.enabled) {
+        const linkedRole = guild.roles.cache.get(config.verification.roles.verified.roleId);
+        if (!linkedRole) {
+          throw new HypixelDiscordChatBridgeError("The verified role does not exist. Please contact an administrator.");
+        }
       }
 
       const user = interaction.options.getUser("user");
@@ -61,7 +68,7 @@ module.exports = {
 
       const embed = new SuccessEmbed(`<@${discordId}>'s account has been successfully linked to \`${nickname}\``).setAuthor({ name: "Successfully linked!" }).setFooter(FOOTER);
 
-      await interaction.editReply({ embeds: [embed], ephemeral: true });
+      await interaction.editReply({ embeds: [embed] });
 
       await updateRolesCommand.execute(interaction, { discordId });
     } catch (error) {
@@ -71,7 +78,7 @@ module.exports = {
 
       const errorEmbed = new ErrorEmbed(`\`\`\`${error}\`\`\``).setFooter(FOOTER);
 
-      await interaction.editReply({ embeds: [errorEmbed], ephemeral: true });
+      await interaction.editReply({ embeds: [errorEmbed] });
       if (error.includes("Please follow the instructions below.")) {
         const verificationTutorialEmbed = new Embed()
           .setAuthor({ name: "Link with Hypixel Social Media" })

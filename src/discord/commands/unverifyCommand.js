@@ -1,7 +1,7 @@
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
 const { SuccessEmbed, ErrorEmbed, FOOTER } = require("../../contracts/embedHandler.js");
 const { getUsername } = require("../../contracts/API/mowojangAPI.js");
-const { writeFileSync, readFileSync } = require("fs");
+const { existsSync, writeFileSync, readFileSync } = require("fs");
 
 module.exports = {
   name: "unverify",
@@ -11,13 +11,18 @@ module.exports = {
 
   execute: async (interaction) => {
     try {
-      const linkedData = readFileSync("data/linked.json");
-      if (!linkedData) {
+      if (!existsSync("data/linked.json")) {
         throw new HypixelDiscordChatBridgeError("The linked data file does not exist. Please contact an administrator.");
       }
 
-      const linked = JSON.parse(linkedData);
-      if (!linked) {
+      let linked;
+      try {
+        linked = JSON.parse(readFileSync("data/linked.json", "utf8"));
+      } catch {
+        throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
+      }
+
+      if (!linked || typeof linked !== "object" || Array.isArray(linked)) {
         throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
       }
 
@@ -33,18 +38,19 @@ module.exports = {
       }
       writeFileSync("data/linked.json", JSON.stringify(linked, null, 2));
 
-      const updateRole = new SuccessEmbed(`You have successfully unlinked \`${await getUsername(uuid)}\`. Run \`/verify\` to link a new account.`);
-      await interaction.followUp({ embeds: [updateRole] });
+      const username = await getUsername(uuid).catch(() => uuid);
+      const updateRole = new SuccessEmbed(`You have successfully unlinked \`${username}\`. Run \`/verify\` to link a new account.`);
+      await interaction.editReply({ embeds: [updateRole] });
       const updateRolesCommand = require("./updateCommand.js");
       if (updateRolesCommand === undefined) {
         throw new HypixelDiscordChatBridgeError("The update command does not exist. Please contact an administrator.");
       }
 
-      await updateRolesCommand.execute(interaction, undefined, true);
+      await updateRolesCommand.execute(interaction, { hidden: true });
     } catch (error) {
       const errorEmbed = new ErrorEmbed(`\`\`\`${error}\`\`\``).setFooter(FOOTER);
 
-      await interaction.editReply({ embeds: [errorEmbed], ephemeral: true });
+      await interaction.editReply({ embeds: [errorEmbed] });
     }
   }
 };

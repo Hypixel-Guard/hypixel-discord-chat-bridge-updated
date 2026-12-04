@@ -1,6 +1,6 @@
 const HypixelDiscordChatBridgeError = require("./errorHandler.js");
 const config = require("../../config.json");
-const { readFileSync } = require("fs");
+const { existsSync, readFileSync } = require("fs");
 
 function isGuildMember(interaction) {
   const user = interaction.member;
@@ -31,13 +31,18 @@ function isVerifiedMember(interaction) {
 }
 
 function isLinkedMember(interaction) {
-  const linkedData = readFileSync("data/linked.json");
-  if (!linkedData) {
+  if (!existsSync("data/linked.json")) {
     throw new HypixelDiscordChatBridgeError("The linked data file does not exist. Please contact an administrator.");
   }
 
-  const linked = JSON.parse(linkedData.toString());
-  if (!linked) {
+  let linked;
+  try {
+    linked = JSON.parse(readFileSync("data/linked.json", "utf8"));
+  } catch {
+    throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
+  }
+
+  if (!linked || typeof linked !== "object" || Array.isArray(linked)) {
     throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
   }
 
