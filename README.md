@@ -30,7 +30,7 @@ It's a customised fork of DuckySoLucky's [hypixel-discord-chat-bridge](https://g
 - **Weekly GEXP report:** posts every week to a staff channel. It shows how many members are below the requirement and the 10 lowest earners over the last two weeks. Members on an inactivity notice are left out.
 - **Inactivity notices:** members file their own with `/inactivity`, and staff manage them with `/manage-inactivity`, including notices with no end date.
 - **Join requests and requirements:** checks people who ask to join against the guild requirements, with an "Accept Request" button for staff.
-- **Auto-ranking:** promotes or demotes members on a schedule, following the rules in the config.
+- **Auto-ranking:** promotes or demotes members on a schedule, following the rules in the config. Staff can preview or run it any time with `/autorank`.
 - **Guild full alert:** pings chosen staff when the guild reaches 125/125.
 
 **Discord roles**
@@ -93,7 +93,7 @@ To copy a Discord ID, turn on Developer Mode in Discord's settings, then right-c
 |---|---|
 | `minecraft.bot` | Command prefix (`!`) and how Discord messages look in guild chat |
 | `minecraft.guildRequirements` | Requirements for joining, and whether to auto-accept people who meet them |
-| `minecraft.guildAutoRank` | Promotion and demotion rules, and how often they run |
+| `minecraft.guildAutoRank` | Promotion and demotion rules, and how often they run. Scheduled runs only demote when `scheduledDemotions` is `true`. Rules can use any stat from `src/contracts/getVariableStats.js`, including `skyblockSkillsOverflowAverageLevel` and `skyblockColeweight` (calculated by the bot, no extra API calls). |
 | `minecraft.gexpTracking` | Daily GEXP collection, the requirement for each timeframe (`kickThresholds`), and the weekly report (`weeklyReport`: channel, day, hour) |
 | `minecraft.skyblockEventsNotifications` | Which SkyBlock events to announce, and how early |
 | `minecraft.hypixelUpdates` | Hypixel news, status and SkyBlock version alerts |
@@ -107,7 +107,7 @@ To copy a Discord ID, turn on Developer Mode in Discord's settings, then right-c
 
 Guild chat messages, such as the join message, can be edited in `messages.json`.
 
-**Where the bot keeps its data:** the `data/` folder holds linked accounts, inactivity notices, GEXP history, command usage stats and the blacklists. It's not in git, so back it up when moving the bot to a new server.
+**Where the bot keeps its data:** the `data/` folder holds linked accounts, inactivity notices, GEXP history, command usage stats, the demotion blacklist and the other blacklists. It's not in git, so back it up when moving the bot to a new server.
 
 ## Discord commands
 
@@ -132,6 +132,8 @@ Run `/help` in Discord for the full list with options, or `/credits` to see who 
 | `/gexp` | GEXP report for a day, week, two weeks or month |
 | `/gexp-report` | Preview the weekly GEXP report, or post it now with `post:True` |
 | `/gexpcheck` | Members under a set amount of GEXP |
+| `/autorank` | Check every member against the auto-rank rules. Shows a preview by default; `apply:True` promotes and demotes for real. |
+| `/demotion-blacklist add/remove/list` | Players auto rank will never demote (they can still be promoted) |
 | `/manage-inactivity add/remove/list` | Manage inactivity notices. Leave `time` empty for no end date. |
 | `/invite`, `/kick`, `/promote`, `/demote`, `/mute`, `/unmute` | Guild moderation |
 | `/say`, `/msg`, `/execute` | Send messages or commands as the Minecraft bot |

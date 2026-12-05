@@ -233,6 +233,22 @@ function getOverflowLevel(xp) {
 }
 
 /**
+ * Average overflow level (with progress) of the non-cosmetic skills, the same number `!overflow` shows.
+ * @param {import("../../types/profiles.js").Member} profileData
+ * @returns {number}
+ */
+function getOverflowSkillAverage(profileData) {
+  const skills = skillTables.skills.filter((skillId) => !skillTables.cosmeticSkills.includes(skillId));
+  const total = skills.reduce(
+    // @ts-ignore
+    (sum, skillId) => sum + getOverflowLevel(profileData?.player_data?.experience?.[`SKILL_${skillId.toUpperCase()}`] ?? 0).levelWithProgress,
+    0
+  );
+
+  return total / skills.length;
+}
+
+/**
  * Calculates the "overflow" crop milestone for a garden crop, ignoring the in-game 46 tier cap. Below the cap
  * this walks the crop's milestone table as normal. Past the cap every further tier costs the same as the
  * final tier of the table (e.g. wheat keeps requiring 800k crops per tier forever).
@@ -295,5 +311,6 @@ module.exports = {
   getSkillExperience,
   getSocialSkillExperience,
   getOverflowLevel,
+  getOverflowSkillAverage,
   getCropOverflowLevel
 };
