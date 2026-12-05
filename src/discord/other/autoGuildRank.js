@@ -1,3 +1,4 @@
+const { getLatestProfile } = require("../../../API/functions/getLatestProfile.js");
 const { getPlayerVariableStats } = require("../../contracts/getVariableStats.js");
 const hypixelRebornAPI = require("../../contracts/API/HypixelRebornAPI.js");
 const { titleCaseCamel } = require("../../contracts/helperFunctions.js");
@@ -7,6 +8,15 @@ const cron = require("node-cron");
 const { loadDemotionBlacklist, isDemotionBlacklisted } = require("../../contracts/demotionBlacklist.js");
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isSkyblockApiError(error) {
+  if (error instanceof Error) {
+    return true;
+  }
+
+  const message = String(error ?? "");
+  return /failed|throttle|rate limit|api key|try again/i.test(message);
+}
 
 function getRequiredToHave(rule) {
   return rule.requiredToHave ?? Object.keys(rule.requirements ?? {}).length;
@@ -27,15 +37,31 @@ function passesRequirements(stats, rule) {
 
 function shouldApplyRule(stats, rule) {
   const action = String(rule.action ?? "promote").toLowerCase();
-  const passed = passesRequirements(stats, rule);
+  if (action === "demote") {
+    const requirements = getRequirementResults(stats, rule);
+    const passed = requirements.filter(({ passed }) => passed).length;
+    const missing = requirements.filter(({ missing }) => missing).length;
 
-  return action === "demote" ? !passed : passed;
+    return passed + missing < getRequiredToHave(rule);
+  }
+
+  return passesRequirements(stats, rule);
 }
 
 function getRequirementResults(stats, rule) {
   return Object.entries(rule.requirements ?? {}).map(([key, required]) => {
-    const has = Number(stats[key] ?? 0);
-    return { key, required: Number(required), has, passed: has >= Number(required) };
+    const raw = stats?.[key];
+    const missing = raw === null || raw === undefined || raw === "" || typeof raw === "boolean" || Number.isNaN(Number(raw));
+    const has = missing ? NaN : Number(raw);
+    const requiredNum = Number(required);
+
+    return {
+      key,
+      required: requiredNum,
+      has,
+      missing,
+      passed: !missing && Number.isFinite(requiredNum) && has >= requiredNum
+    };
   });
 }
 
@@ -99,7 +125,7 @@ let running = false;
 async function runAutoGuildRank({ dryRun = false, demotions = true } = {}) {
   const result = { checked: 0, changes: [], skipped: [], errors: [] };
 
-  if (bot === undefined || bot._client?.chat === undefined) {
+  if (bot === undefined || !bot?.username || bot._client?.chat === undefined) {
     throw new Error("The Minecraft bot is not connected.");
   }
 
@@ -116,6 +142,10 @@ async function runAutoGuildRank({ dryRun = false, demotions = true } = {}) {
   try {
     const demotionBlacklist = loadDemotionBlacklist();
     const hypixelGuild = await hypixelRebornAPI.getGuild("player", bot.username, { noCaching: true, noCacheCheck: true });
+    if (!hypixelGuild?.members) {
+      throw new Error("The guild could not be fetched.");
+    }
+
     for (const member of hypixelGuild.members) {
       const memberRules = rules.filter((rule) => getFromRanks(rule).includes(member.rank));
       if (memberRules.length === 0) {
@@ -124,13 +154,26 @@ async function runAutoGuildRank({ dryRun = false, demotions = true } = {}) {
 
       let stats;
       try {
-        stats = await getPlayerVariableStats(member.uuid, hypixelGuild);
+        const [player, skyblock] = await Promise.all([
+          hypixelRebornAPI.getPlayer(member.uuid),
+          getLatestProfile(member.uuid, { museum: true, bestProfile: true }).catch((error) => {
+            if (isSkyblockApiError(error)) {
+              throw error;
+            }
+            return { profile: null, profileData: null };
+          })
+        ]);
+
+        stats = await getPlayerVariableStats(member.uuid, hypixelGuild, player, skyblock);
       } catch (error) {
+        console.error(`AutoGuildRank failed to fetch stats for ${member.uuid}:`, error);
         result.errors.push(`${member.uuid}: ${error?.message ?? error}`);
+        await delay(1500);
         continue;
       }
       result.checked++;
       const username = stats.username || (await getUsername(member.uuid).catch(() => member.uuid));
+      let rankChanged = false;
 
       for (const rule of memberRules) {
         const action = String(rule.action ?? "promote").toLowerCase();
@@ -143,16 +186,16 @@ async function runAutoGuildRank({ dryRun = false, demotions = true } = {}) {
           continue;
         }
 
+        if (!shouldApplyRule(stats, rule)) {
+          continue;
+        }
+
         if (action === "demote" && isDemotionBlacklisted(member.uuid, demotionBlacklist)) {
           result.skipped.push(`${username} (${member.rank}): on the demotion blacklist`);
           break;
         }
 
-        if (!shouldApplyRule(stats, rule)) {
-          continue;
-        }
-
-        // A failed SkyBlock profile fetch reads as all zeros, which would fail every requirement.
+        // A missing SkyBlock profile reads as all zeros, which would fail every requirement.
         // Never demote on that, only on real data.
         if (action === "demote" && !(Number(stats.skyblockLevel) > 0)) {
           result.skipped.push(`${username} (${member.rank}): no SkyBlock data, not demoted`);
@@ -161,11 +204,21 @@ async function runAutoGuildRank({ dryRun = false, demotions = true } = {}) {
 
         result.changes.push({ action, username, rank: member.rank, rule: rule.name ?? "unnamed" });
         if (!dryRun) {
+          if (bot === undefined || bot._client?.chat === undefined) {
+            throw new Error("The Minecraft bot disconnected during auto rank.");
+          }
+
           bot.chat(`/g ${action} ${username}`);
           await logAutoRank(buildAutoRankEmbed({ action, username, oldRank: member.rank, rule, stats })).catch((error) => console.error(error));
+          rankChanged = true;
           await delay(3000);
         }
         break;
+      }
+
+      // Spaces out API requests so a full run doesn't hit Hypixel's rate limit.
+      if (!rankChanged) {
+        await delay(1500);
       }
     }
   } finally {

@@ -113,7 +113,7 @@ class MinecraftManager extends CommunicationBridge {
 
       if (isCommand) {
         try {
-          this.chatHandler.command.handle(commandUsername, commandMessage, officer, isStaffDiscordMessage(discord));
+          this.chatHandler.command.handle(commandUsername, commandMessage, officer, isStaffDiscordMessage(discord), discord?.author?.id ?? null);
         } catch (error) {
           console.error(error);
         }
