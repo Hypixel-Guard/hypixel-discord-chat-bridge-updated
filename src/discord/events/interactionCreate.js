@@ -8,6 +8,31 @@ const { isStaffCommand, formatInput, logStaffAction } = require("../../contracts
 const { recordGuildJoinSource } = require("../../contracts/guildJoinAttribution.js");
 const { recordCommandUse } = require("../../contracts/commandStats.js");
 
+function extractJoinRequestUsername(interaction) {
+  if (interaction.customId.startsWith("joinRequestAccept:")) {
+    const fromId = interaction.customId.slice("joinRequestAccept:".length).trim();
+    if (/^[A-Za-z0-9_]{1,16}$/.test(fromId)) {
+      return fromId;
+    }
+  }
+
+  const embed = interaction?.message?.embeds?.[0];
+  const rawText = embed?.title ?? embed?.author?.name ?? embed?.description ?? "";
+  const cleaned = rawText.replace(/\\_/g, "_").replace(/[*~`]/g, "").trim();
+
+  const requestMatch = cleaned.match(/([A-Za-z0-9_]{1,16})\s+has\s+requested/i);
+  if (requestMatch) {
+    return requestMatch[1];
+  }
+
+  const firstWord = cleaned.split(/\s+/)[0]?.replace(/^[^A-Za-z0-9_]+|[^A-Za-z0-9_]+$/g, "");
+  if (firstWord && /^[A-Za-z0-9_]{1,16}$/.test(firstWord)) {
+    return firstWord;
+  }
+
+  return undefined;
+}
+
 module.exports = {
   name: "interactionCreate",
   /**
@@ -74,14 +99,26 @@ module.exports = {
           return;
         }
 
-        if (interaction.customId === "joinRequestAccept") {
-          const requestTitle = interaction?.message?.embeds?.[0]?.title;
-          staffLog = { name: "Accept join request (button)", input: requestTitle ?? "Unknown request", status: "success" };
+        const isJoinRequestAccept =
+          interaction.customId === "joinRequestAccept" || interaction.customId.startsWith("joinRequestAccept:");
+
+        if (isJoinRequestAccept) {
+          const requestUsername = extractJoinRequestUsername(interaction);
+          staffLog = {
+            name: "Accept join request (button)",
+            input: requestUsername ?? interaction?.message?.embeds?.[0]?.description ?? "Unknown request",
+            status: "success"
+          };
         }
 
         await interaction.deferReply({ ephemeral: true }).catch(() => {});
-        if (interaction.customId !== "joinRequestAccept") return;
-        const username = interaction?.message?.embeds?.[0]?.title.split(" ")?.[0] || undefined;
+        if (!isJoinRequestAccept) return;
+
+        if (isBotOnline() === false) {
+          throw new HypixelDiscordChatBridgeError("Bot doesn't seem to be connected to Hypixel. Please try again.");
+        }
+
+        const username = extractJoinRequestUsername(interaction);
         if (!username) throw new HypixelDiscordChatBridgeError("Something is missing");
         bot.chat(`/g accept ${username}`);
         recordGuildJoinSource(username, { discordId: interaction.user.id, discordName: interaction.user.username, method: "accepted their join request (Discord button)" });
