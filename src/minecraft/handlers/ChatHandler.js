@@ -54,10 +54,16 @@ class StateHandler extends eventHandler {
     }
 
     if (this.isRequestMessage(message)) {
-      const username = replaceAllRanks(message.split("has")[0].replaceAll("-----------------------------------------------------\n", "")).trim();
+      const username = replaceAllRanks(
+        message.split("has requested to join the Guild!")[0].replaceAll("-----------------------------------------------------\n", "")
+      ).trim();
       const logMessage = await client.channels.cache.get(`${config.discord.channels.loggingChannel}`).send({
         embeds: [{ color: 2067276, description: replaceVariablesEscaped(messages.requestMessage, { username }) }],
-        components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("joinRequestAccept").setLabel("Accept Request").setStyle(ButtonStyle.Success))]
+        components: [
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId(`joinRequestAccept:${username}`).setLabel("Accept Request").setStyle(ButtonStyle.Success)
+          )
+        ]
       });
 
       if (config.minecraft.guildRequirements.enabled) {
@@ -838,7 +844,7 @@ class StateHandler extends eventHandler {
   }
 
   isRequestMessage(message) {
-    return message.includes("has requested to join the Guild!");
+    return message.includes("has requested to join the Guild!") && !message.includes(":");
   }
 
   isBlockedMessage(message) {
