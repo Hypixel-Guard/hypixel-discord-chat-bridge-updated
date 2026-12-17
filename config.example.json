@@ -149,6 +149,10 @@
         "enabled": false,
         "roleId": ""
       },
+      "guest": {
+        "enabled": false,
+        "roleId": ""
+      },
       "custom": []
     },
     "autoRoleUpdater": {

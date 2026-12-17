@@ -29,6 +29,7 @@ async function updateRoles({ discordId, uuid, hypixelGuild: cachedHypixelGuild =
   const verificationRoles = config.verification.roles;
   const roles = [
     ...(verificationRoles.guildMember.enabled && verificationRoles.guildMember.roleId ? [verificationRoles.guildMember.roleId] : []),
+    ...(verificationRoles.guest?.enabled && verificationRoles.guest.roleId ? [verificationRoles.guest.roleId] : []),
     ...verificationRoles.custom
       .filter((r) => r.enabled !== false && r.roleId)
       .flatMap((r) => r.roleId)
@@ -102,6 +103,12 @@ async function updateRoles({ discordId, uuid, hypixelGuild: cachedHypixelGuild =
     if (verificationRoles.guildMember.enabled && verificationRoles.guildMember.roleId && member.roles.cache.has(verificationRoles.guildMember.roleId)) {
       await member.roles.remove(verificationRoles.guildMember.roleId, "Updated Roles");
       // console.log("Removed guild member role");
+    }
+
+    // Guest is for verified players outside the guild. The cleanup at the end removes it once they join.
+    if (verificationRoles.guest?.enabled && verificationRoles.guest.roleId) {
+      await member.roles.add(verificationRoles.guest.roleId, "Updated Roles");
+      addedRoles.push(verificationRoles.guest.roleId);
     }
   }
 
