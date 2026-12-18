@@ -7,6 +7,7 @@ const hypixelRebornAPI = require("../../contracts/API/HypixelRebornAPI.js");
 const { getUsername } = require("../../contracts/API/mowojangAPI.js");
 const { MessageFlags, SlashCommandBuilder } = require("discord.js");
 const config = require("../../../config.json");
+const { hasBeenGuildMember, recordGuildMember } = require("../../contracts/formerMembers.js");
 const fs = require("fs");
 
 function isSkyblockApiError(error) {
@@ -93,13 +94,33 @@ async function updateRoles({ discordId, uuid, hypixelGuild: cachedHypixelGuild =
   const stats = await getPlayerVariableStats(uuid, hypixelGuild, player, skyblock);
 
   const guildMember = hypixelGuild.members.find((m) => m.uuid === uuid);
+  const veteranRoleId = verificationRoles.veteran?.enabled ? verificationRoles.veteran.roleId : null;
   if (guildMember) {
+    recordGuildMember(uuid);
+    if (veteranRoleId && member.roles.cache.has(veteranRoleId)) {
+      await member.roles.remove(veteranRoleId, "Back in the guild");
+    }
+
     if (verificationRoles.guildMember.enabled && verificationRoles.guildMember.roleId) {
       await member.roles.add(verificationRoles.guildMember.roleId, "Updated Roles");
       addedRoles.push(verificationRoles.guildMember.roleId);
       // console.log("Added guild member role");
     }
   } else {
+    // Still holding the guild member or a rank role while outside the guild means they were in it,
+    // even if they left before GEXP tracking started. Checked before those roles are removed below.
+    const guildRoleIds = [
+      verificationRoles.guildMember.roleId,
+      ...verificationRoles.custom.filter((role) => role.requirements?.some((req) => req.type === "guildRank")).flatMap((role) => role.roleId)
+    ].filter(Boolean);
+    if (guildRoleIds.some((roleId) => member.roles.cache.has(roleId))) {
+      recordGuildMember(uuid);
+    }
+
+    if (veteranRoleId && hasBeenGuildMember(uuid) && !member.roles.cache.has(veteranRoleId)) {
+      await member.roles.add(veteranRoleId, "Used to be in the guild");
+    }
+
     if (verificationRoles.guildMember.enabled && verificationRoles.guildMember.roleId && member.roles.cache.has(verificationRoles.guildMember.roleId)) {
       await member.roles.remove(verificationRoles.guildMember.roleId, "Updated Roles");
       // console.log("Removed guild member role");

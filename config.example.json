@@ -153,6 +153,10 @@
         "enabled": false,
         "roleId": ""
       },
+      "veteran": {
+        "enabled": false,
+        "roleId": ""
+      },
       "custom": []
     },
     "autoRoleUpdater": {

@@ -11,6 +11,7 @@ jest.mock(
       unverified: { enabled: true, roleId: "unverified" },
       guildMember: { enabled: true, roleId: "member" },
       guest: { enabled: true, roleId: "guest" },
+      veteran: { enabled: true, roleId: "veteran" },
       custom: [rankRole("sergeant", "Sergeant"), rankRole("lieutenant", "Lieutenant")]
     };
     return config;
@@ -20,6 +21,12 @@ jest.mock(
 jest.mock("../src/contracts/API/HypixelRebornAPI.js", () => ({ getPlayer: async () => ({}) }));
 jest.mock("../API/functions/getLatestProfile.js", () => ({ getLatestProfile: async () => ({ profile: null, profileData: null }) }));
 jest.mock("../src/contracts/getVariableStats.js", () => ({ getPlayerVariableStats: async () => ({}) }));
+// In-memory stand-in for data/formerMembers.json and the GEXP history.
+const mockFormerMembers = new Set();
+jest.mock("../src/contracts/formerMembers.js", () => ({
+  hasBeenGuildMember: (uuid) => mockFormerMembers.has(uuid),
+  recordGuildMember: (uuid) => mockFormerMembers.add(uuid)
+}));
 
 const { updateRoles } = require("../src/discord/commands/updateCommand.js");
 
@@ -28,6 +35,7 @@ describe("updateRoles", () => {
 
   beforeEach(() => {
     held = new Set();
+    mockFormerMembers.clear();
     const member = {
       user: { id: "discord" },
       roles: { cache: held, add: async (id) => held.add(id), remove: async (id) => held.delete(id) }
@@ -49,8 +57,23 @@ describe("updateRoles", () => {
     expect(await sync(["member", "sergeant", "verified"], "Lieutenant")).toEqual(["lieutenant", "member", "verified"]);
   });
 
-  it("turns someone who left the guild into a guest", async () => {
-    expect(await sync(["member", "lieutenant", "verified"], null)).toEqual(["guest", "verified"]);
+  it("turns someone who left the guild into a guest and veteran", async () => {
+    expect(await sync(["member", "lieutenant", "verified"], null)).toEqual(["guest", "verified", "veteran"]);
+    // Remembered, so a later sync keeps Veteran even though the guild roles are gone.
+    expect(await sync([], null)).toEqual(["guest", "verified", "veteran"]);
+  });
+
+  it("gives veteran to someone the GEXP history saw in the guild", async () => {
+    mockFormerMembers.add("uuid");
+    expect(await sync(["verified"], null)).toEqual(["guest", "verified", "veteran"]);
+  });
+
+  it("doesn't give veteran to someone who was never in the guild", async () => {
+    expect(await sync(["verified"], null)).toEqual(["guest", "verified"]);
+  });
+
+  it("removes veteran when they rejoin", async () => {
+    expect(await sync(["guest", "verified", "veteran"], "Sergeant")).toEqual(["member", "sergeant", "verified"]);
   });
 
   it("removes guest when the account is unlinked", async () => {
