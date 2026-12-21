@@ -79,11 +79,7 @@ module.exports = {
 
       const infoEmbed = new Embed().setTitle("Hypixel Bridge Bot Commands").addFields(
         ...buildFields("**Minecraft Commands**: ", minecraftCommands),
-        {
-          name: "**Discord Commands**: ",
-          value: `${discordCommands}`,
-          inline: true
-        },
+        ...buildFields("**Discord Commands**: ", discordCommands),
         { name: "\u200B", value: "\u200B" },
         {
           name: "**Minecraft Information**:",
