@@ -1,7 +1,7 @@
 const { getPlayerVariableStats } = require("../../contracts/getVariableStats.js");
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
-const { formatNumber, titleCaseCamel } = require("../../contracts/helperFunctions.js");
-const { formatAmount } = require("../../contracts/rankRules.js");
+const { titleCaseCamel } = require("../../contracts/helperFunctions.js");
+const { formatAmount, formatPlayerAmount } = require("../../contracts/rankRules.js");
 const { getUUID } = require("../../contracts/API/mowojangAPI.js");
 const { Embed } = require("../../contracts/embedHandler.js");
 const { SlashCommandBuilder } = require("discord.js");
@@ -43,7 +43,7 @@ function generateEmbed(data) {
     .addFields(
       data.requirements.map(({ key, has, required, passed }) => ({
         name: titleCaseCamel(key),
-        value: `${passed ? ":white_check_mark:" : ":x:"} ${formatNumber(has)}/${formatAmount(required)}`,
+        value: `${passed ? ":white_check_mark:" : ":x:"} ${formatPlayerAmount(has)}/${formatAmount(required)}`,
         inline: true
       }))
     )

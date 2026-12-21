@@ -109,6 +109,21 @@ describe("/rankcheck", () => {
     expect(fields(embed)["Skyblock Networth"]).toBe(":x: 25.68B/30B");
   });
 
+  it("says to ask staff when enough are met but auto rank is off", async () => {
+    const config = require("../config.json");
+    mockStats.skyblockDungeonsLevel = 20;
+    expect((await run("Alex")).description).not.toContain("ask staff");
+    config.minecraft.guildAutoRank.enabled = false;
+    const embed = await run("Alex");
+    config.minecraft.guildAutoRank.enabled = true;
+    expect(embed.description).toContain("Auto rank is off, so ask staff for a promotion.");
+  });
+
+  it("doesn't round a near miss up to the requirement", async () => {
+    mockStats.skyblockNetworth = 29_996_000_000;
+    expect(fields(await run("Alex"))["Skyblock Networth"]).toBe(":x: 29.99B/30B");
+  });
+
   it("handles all requirements being met", async () => {
     mockStats = { skyblockLevel: 200, skyblockDungeonsLevel: 40, skyblockNetworth: 30_000_000_000 };
     const embed = await run("Alex");

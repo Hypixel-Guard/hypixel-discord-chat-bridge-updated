@@ -29,7 +29,9 @@ class ReqsCommand extends minecraftCommand {
     try {
       // Only needed for the rank names and their order, so the command still works if Hypixel's API is down.
       const guild = await hypixelRebornAPI.getGuild("player", bot.username).catch(() => null);
-      const ladder = getRankLadder(guild?.ranks);
+      // Remembered, so the names and numbers don't change when the API goes down.
+      if (guild?.ranks?.length > 0) this.guildRanks = guild.ranks;
+      const ladder = getRankLadder(this.guildRanks);
       if (ladder.length === 0) {
         return await this.send("No rank requirements have been set up yet.");
       }
@@ -40,18 +42,27 @@ class ReqsCommand extends minecraftCommand {
         return await this.sendLong(this.getUsage(ladder, input !== undefined));
       }
 
-      const { rank, rule, entrance } = entry;
-      const requirements = Object.entries(rule.requirements ?? {});
-      const requiredToHave = getRequiredToHave(rule);
-      const amount = requiredToHave < requirements.length ? `${requiredToHave} of ${requirements.length}` : "all";
-      const list = requirements.map(([key, required]) => `${formatRequirementName(key)} ${formatAmount(Number(required))}`);
-
+      const { rank, rules, entrance } = entry;
       const header = `Rank ${Number(input)}: ${rank}${entrance ? " (entrance)" : ""}`;
-      await this.sendLong(`${header} | ${list.length > 0 ? `Needs ${amount}: ${list.join(" | ")}` : "No requirements"}`);
+      await this.sendLong(`${header} | ${rules.map((rule) => this.formatRequirements(rule)).join(" | OR ")}`);
     } catch (error) {
       console.error(error);
       this.send(formatError(error));
     }
+  }
+
+  /**
+   * @param {object} rule
+   */
+  formatRequirements(rule) {
+    const requirements = Object.entries(rule.requirements ?? {});
+    if (requirements.length === 0) return "No requirements";
+
+    const requiredToHave = getRequiredToHave(rule);
+    const amount = requiredToHave < requirements.length ? `${requiredToHave} of ${requirements.length}` : "all";
+    const list = requirements.map(([key, required]) => `${formatRequirementName(key)} ${formatAmount(Number(required))}`);
+
+    return `Needs ${amount}: ${list.join(" | ")}`;
   }
 
   /**

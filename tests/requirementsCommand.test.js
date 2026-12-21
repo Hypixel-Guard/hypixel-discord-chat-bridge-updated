@@ -33,7 +33,7 @@ beforeEach(() => {
 describe("/requirements", () => {
   it("shortens networth and drops the requirement's empty decimals", async () => {
     const { fields } = await run();
-    expect(fields["Skyblock Networth"]).toBe(":white_check_mark: 54.75B/5B");
+    expect(fields["Skyblock Networth"]).toBe(":white_check_mark: 54.74B/5B");
     expect(fields["Skyblock Level"]).toBe(":white_check_mark: 250/220");
   });
 
@@ -63,6 +63,11 @@ describe("/requirements", () => {
     expect(data).toMatchObject({ passed: false, requirementsPassed: 1 });
     expect(data.requirements).toContainEqual({ key: "skyblockNetworth", required: 5_000_000_000, has: 250_000_000, passed: false });
     expect(embed.title).toBe("Alex **hasn't** got the requirements to join Guild!");
+  });
+
+  it("doesn't round a near miss up to the requirement", async () => {
+    mockStats.skyblockNetworth = 4_999_999_999;
+    expect((await run()).fields["Skyblock Networth"]).toBe(":x: 4.99B/5B");
   });
 
   it("replies with the embed", async () => {

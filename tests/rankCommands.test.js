@@ -1,4 +1,4 @@
-const { describe, it, expect, beforeEach } = require("@jest/globals");
+const { describe, it, expect, beforeEach, afterEach } = require("@jest/globals");
 
 jest.mock(
   "../config.json",
@@ -41,7 +41,8 @@ jest.mock("../src/contracts/getVariableStats.js", () => ({ getPlayerVariableStat
 
 const ReqsCommand = require("../src/minecraft/commands/reqsCommand.js");
 const RankCheckCommand = require("../src/minecraft/commands/rankCheckCommand.js");
-const { formatAmount, formatProgress, getRequirementResults } = require("../src/contracts/rankRules.js");
+const config = require("../config.json");
+const { formatAmount, formatPlayerAmount, formatProgress, getRankLadder, getRequirementResults } = require("../src/contracts/rankRules.js");
 
 async function run(Command, message) {
   const command = new Command({});
@@ -74,6 +75,22 @@ describe("amounts", () => {
     [0, "0"]
   ])("shortens the required amount %d to %s", (value, expected) => {
     expect(formatAmount(value)).toBe(expected);
+  });
+
+  it.each([
+    [29_996_000_000, "29.99B"],
+    [29_999_999_999, "29.99B"],
+    [30_000_000_000, "30.00B"],
+    [999_999_999, "999.99M"],
+    [100_000, "100.00K"],
+    [99_999.999, "99,999.99"],
+    [2701.91, "2,701.91"],
+    [1.15, "1.15"],
+    [49.999, "49.99"],
+    ["55.50", "55.5"],
+    [0, "0"]
+  ])("rounds the player's amount %s down to %s", (value, expected) => {
+    expect(formatPlayerAmount(value)).toBe(expected);
   });
 
   it.each([
@@ -113,6 +130,50 @@ describe("!reqs", () => {
   });
 });
 
+describe("rank ladder", () => {
+  const originalRules = config.minecraft.guildAutoRank.rules;
+  const rule = (fromRank, toRank, level) => ({ name: `${fromRank} to ${toRank}`, fromRank, requirements: { skyblockLevel: level } });
+  const names = (ranks) => getRankLadder(ranks).map(({ rank }) => rank);
+
+  afterEach(() => {
+    config.minecraft.guildAutoRank.rules = originalRules;
+  });
+
+  it("names the entrance rank after the guild's default rank", () => {
+    const ranks = [{ name: "Recruit", priority: 0, default: true }, ...mockRanks];
+    expect(names(ranks)).toEqual(["Recruit", "Trusted", "Elite", "Hero"]);
+  });
+
+  it("keeps the same order without the guild's ranks when the rules are listed out of order", () => {
+    config.minecraft.guildAutoRank.rules = [rule("Elite", "Hero", 300), rule("Member", "Trusted", 100), rule("Trusted", "Elite", 200)];
+    expect(names()).toEqual(["Member", "Trusted", "Elite", "Hero"]);
+    expect(names()).toEqual(names(mockRanks));
+  });
+
+  it("keeps the config order when the rules don't follow on from each other", () => {
+    config.minecraft.guildAutoRank.rules = [rule("Elite", "Hero", 300), rule("Member", "Trusted", 100)];
+    expect(names()).toEqual(["Elite", "Hero", "Trusted"]);
+  });
+
+  it("remembers the guild's ranks when the API goes down later", async () => {
+    config.minecraft.guildAutoRank.rules = [rule("Elite", "x", 300), rule("Member", "y", 100)].map((entry) => ({ ...entry, name: "unnamed" }));
+    const command = new ReqsCommand({});
+    const sent = [];
+    command.sendLong = async (text) => void sent.push(text);
+    await command.onCommand("Alex", "!reqs");
+    mockGuildError = new Error("down");
+    await command.onCommand("Alex", "!reqs");
+    expect(sent[0]).toMatch(/1 = Member, 2 = Trusted, 3 = Hero$/);
+    expect(sent[1]).toBe(sent[0]);
+  });
+
+  it("shows two rules for the same promotion as one rank", async () => {
+    config.minecraft.guildAutoRank.rules = [rule("Member", "Trusted", 100), rule("Member", "Trusted", 150), rule("Trusted", "Elite", 200)];
+    expect(await run(ReqsCommand, "!reqs 2")).toBe("Rank 2: Trusted | Needs all: Level 100 | OR Needs all: Level 150");
+    expect(await run(ReqsCommand, "!reqs 3")).toBe("Rank 3: Elite | Needs all: Level 200");
+  });
+});
+
 describe("!rankcheck", () => {
   it("shows progress on the missing requirements", async () => {
     expect(await run(RankCheckCommand, "!rankCheck")).toBe("Alex's rank: Member | Next: Trusted | 1/2 reqs met | Missing: Cata 10/20 | NW 250.00M/1B");
@@ -123,6 +184,14 @@ describe("!rankcheck", () => {
     expect(await run(RankCheckCommand, "!rankcheck")).toBe("Alex's rank: Member | Next: Trusted | All requirements met!");
     mockRank = "Trusted"; // needs all three
     expect(await run(RankCheckCommand, "!rankcheck")).toMatch(/2\/3 reqs met \| Missing: NW/);
+  });
+
+  it("says to ask staff when auto rank is off", async () => {
+    mockStats.skyblockDungeonsLevel = 20;
+    config.minecraft.guildAutoRank.enabled = false;
+    const reply = await run(RankCheckCommand, "!rankcheck");
+    config.minecraft.guildAutoRank.enabled = true;
+    expect(reply).toBe("Alex's rank: Member | Next: Trusted | All requirements met! Auto rank is off, so ask staff for a promotion.");
   });
 
   it("handles the top rank and players outside the guild", async () => {

@@ -40,7 +40,7 @@ class RankCheckCommand extends minecraftCommand {
 
       const header = `${username}'s rank: ${rank} | Next: ${next.rank}`;
       if (next.passed) {
-        return await this.sendLong(`${header} | All requirements met!`);
+        return await this.sendLong(`${header} | All requirements met!${next.autoRank ? "" : " Auto rank is off, so ask staff for a promotion."}`);
       }
 
       const missing = next.results.filter(({ passed }) => !passed);

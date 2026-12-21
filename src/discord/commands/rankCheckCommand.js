@@ -1,7 +1,7 @@
-const { formatNumber, titleCaseCamel } = require("../../contracts/helperFunctions.js");
+const { titleCaseCamel } = require("../../contracts/helperFunctions.js");
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
 const { getUUID } = require("../../contracts/API/mowojangAPI.js");
-const { formatAmount } = require("../../contracts/rankRules.js");
+const { formatAmount, formatPlayerAmount } = require("../../contracts/rankRules.js");
 const { Embed } = require("../../contracts/embedHandler.js");
 const { checkRank } = require("../../contracts/rankCheck.js");
 const { escapeMarkdown } = require("discord.js");
@@ -62,20 +62,22 @@ function generateEmbed({ username, rank, next }) {
     return embed.setTitle(`${name}'s guild rank`).setDescription(`${currentRank}\n\nThere is no higher rank to earn through requirements.`);
   }
 
-  const { passed, met, requiredToHave, results } = next;
+  const { passed, autoRank, met, requiredToHave, results } = next;
   const needed = requiredToHave < results.length ? `any ${requiredToHave} of the ${results.length} below are enough` : `all ${results.length} below are needed`;
+
+  const askStaff = passed && !autoRank ? "\n\nAuto rank is off, so ask staff for a promotion." : "";
 
   return embed
     .setColor(passed ? 2067276 : 15548997)
     .setTitle(`${name} **${passed ? "has" : "hasn't"}** got the requirements for ${next.rank}!`)
     .setDescription(
       // Capped, as someone can meet more than they need.
-      `${currentRank}\n**Next rank:** ${next.rank}\n\n**${Math.min(met, requiredToHave)}/${requiredToHave} requirements met** (${needed})`
+      `${currentRank}\n**Next rank:** ${next.rank}\n\n**${Math.min(met, requiredToHave)}/${requiredToHave} requirements met** (${needed})${askStaff}`
     )
     .addFields(
       results.map(({ key, has, required, missing, passed }) => ({
         name: titleCaseCamel(key),
-        value: `${passed ? ":white_check_mark:" : ":x:"} ${formatNumber(missing ? 0 : has)}/${formatAmount(required)}`,
+        value: `${passed ? ":white_check_mark:" : ":x:"} ${formatPlayerAmount(missing ? 0 : has)}/${formatAmount(required)}`,
         inline: true
       }))
     );

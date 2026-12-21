@@ -138,7 +138,7 @@ beforeEach(() => {
   jest.spyOn(console, "error").mockImplementation(() => {});
   config.minecraft.guildAutoRank.rules = originalRules;
   mockRank = "Lieutenant";
-  // Just short of the requirements, which gives the longest values. 999,999,999 is shown as "1000.00M".
+  // Just short of the requirements, which gives the longest values.
   mockStats = mockRequirements(419, "49.99", 44, 999_999_999, 749.99);
   mockProfileError = null;
   mockMembers = [...LONGEST_NAMES, "Alex"];
@@ -154,14 +154,14 @@ describe("the longest replies with the real requirements", () => {
     Sergeant: [
       "Lieutenant",
       mockRequirements(339, "41.99", 37, 999_999_999, 299.99),
-      "Level 339/340 | Skill Avg 41.99/42 | Cata 37/38 | NW 1000.00M/10B | CW 299.99/300",
-      160
+      "Level 339/340 | Skill Avg 41.99/42 | Cata 37/38 | NW 999.99M/10B | CW 299.99/300",
+      159
     ],
     Lieutenant: [
       "Commander",
       mockRequirements(419, "49.99", 44, 999_999_999, 749.99),
-      "Level 419/420 | Skill Avg 49.99/50 | Cata 44/45 | NW 1000.00M/18B | CW 749.99/750",
-      161
+      "Level 419/420 | Skill Avg 49.99/50 | Cata 44/45 | NW 999.99M/18B | CW 749.99/750",
+      160
     ],
     Commander: [
       "General",

@@ -80,20 +80,53 @@ function getTargetRank(rule, guildRanks = [], fromRank = getFromRanks(rule)[0]) 
 }
 
 /**
+ * The promote rules from the lowest rank to the highest. Without the guild's ranks, the order comes from how the rules
+ * follow on from each other ("A to B", then "B to C"), or stays as in the config if they don't form a single chain.
+ * @param {{ name: string, priority: number }[]} guildRanks
+ * @returns {object[]}
+ */
+function getSortedPromotionRules(guildRanks) {
+  const rules = getPromotionRules();
+  if (guildRanks.length > 0) {
+    const position = (rule) => guildRanks.find((rank) => rank.name === getFromRanks(rule)[0])?.priority ?? 0;
+    return rules.sort((a, b) => position(a) - position(b));
+  }
+
+  const previous = (rule) => rules.find((other) => getTargetRank(other) === getFromRanks(rule)[0]);
+  const lowestRanks = new Set(rules.filter((rule) => !previous(rule)).map((rule) => getFromRanks(rule)[0]));
+  if (lowestRanks.size !== 1) return rules;
+
+  const position = (rule) => {
+    const seen = new Set();
+    for (let current = rule; current && !seen.has(current); current = previous(current)) seen.add(current);
+    return seen.size;
+  };
+  return rules.sort((a, b) => position(a) - position(b));
+}
+
+/**
  * Every rank with requirements, lowest first. The lowest one is the rank people join with, which uses the
- * guild's entrance requirements; the others come from the auto rank rules.
+ * guild's entrance requirements; the others come from the auto rank rules. A rank has several rules when
+ * there is more than one way to be promoted to it.
  * @param {{ name: string, priority: number, default?: boolean }[]} [guildRanks]
- * @returns {{ rank: string, rule: object, entrance: boolean }[]}
+ * @returns {{ rank: string, rules: object[], entrance: boolean }[]}
  */
 function getRankLadder(guildRanks = []) {
-  const position = (rule) => guildRanks.find((rank) => rank.name === getFromRanks(rule)[0])?.priority ?? 0;
-  const rules = getPromotionRules().sort((a, b) => position(a) - position(b));
-  const ladder = rules.map((rule) => ({ rank: getTargetRank(rule, guildRanks), rule, entrance: false }));
+  const rules = getSortedPromotionRules(guildRanks);
+  const ladder = [];
+  for (const rule of rules) {
+    const fromRank = getFromRanks(rule)[0];
+    const rank = getTargetRank(rule, guildRanks);
+    const existing = ladder.find((entry) => entry.rank === rank && getFromRanks(entry.rules[0])[0] === fromRank);
+
+    if (existing) existing.rules.push(rule);
+    else ladder.push({ rank, rules: [rule], entrance: false });
+  }
 
   const entrance = config.minecraft.guildRequirements;
   if (Object.keys(entrance?.requirements ?? {}).length > 0) {
-    const joinRank = (rules[0] && getFromRanks(rules[0])[0]) ?? guildRanks.find((rank) => rank.default)?.name ?? "Entrance";
-    ladder.unshift({ rank: joinRank, rule: entrance, entrance: true });
+    const joinRank = guildRanks.find((rank) => rank.default)?.name ?? (rules[0] && getFromRanks(rules[0])[0]) ?? "Entrance";
+    ladder.unshift({ rank: joinRank, rules: [entrance], entrance: true });
   }
 
   return ladder;
@@ -128,11 +161,24 @@ function formatAmount(value) {
 }
 
 /**
+ * Like formatNumber, but rounded down, so 29.996B never looks like the 30B a player is still short of.
+ * Meant for the player's own value.
+ * @param {number | string} value
+ */
+function formatPlayerAmount(value) {
+  const number = Number(value);
+  const unit = number < 100000 ? 1 : 1000 ** Math.floor(Math.log10(number) / 3);
+  // toPrecision first, as 1.15 * 100 is 114.99999999999999.
+  const hundredths = Math.floor(Number(((number / unit) * 100).toPrecision(15)));
+  return String(formatNumber((hundredths / 100) * unit));
+}
+
+/**
  * The player's own value keeps its decimals, e.g. "Cata 10/15" or "NW 25.00B/30B"
  * @param {{ key: string, has: number, required: number, missing: boolean }} result
  */
 function formatProgress({ key, has, required, missing }) {
-  return `${formatRequirementName(key)} ${formatNumber(missing ? 0 : has)}/${formatAmount(required)}`;
+  return `${formatRequirementName(key)} ${formatPlayerAmount(missing ? 0 : has)}/${formatAmount(required)}`;
 }
 
 module.exports = {
@@ -147,5 +193,6 @@ module.exports = {
   getRankLadder,
   formatRequirementName,
   formatAmount,
+  formatPlayerAmount,
   formatProgress
 };

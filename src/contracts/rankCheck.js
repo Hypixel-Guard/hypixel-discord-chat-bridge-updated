@@ -3,6 +3,7 @@ const { getLatestProfile } = require("../../API/functions/getLatestProfile.js");
 const hypixelRebornAPI = require("./API/HypixelRebornAPI.js");
 const { getPlayerVariableStats } = require("./getVariableStats.js");
 const { getUsername } = require("./API/mowojangAPI.js");
+const config = require("../../config.json");
 
 /**
  * A guild member's rank and their progress towards the next one, for !rankcheck and /rankcheck.
@@ -11,7 +12,7 @@ const { getUsername } = require("./API/mowojangAPI.js");
  * @returns {Promise<{
  *   username: string,
  *   rank: string | null,
- *   next: { rank: string, passed: boolean, met: number, requiredToHave: number, results: ReturnType<typeof getRequirementResults> } | null
+ *   next: { rank: string, passed: boolean, autoRank: boolean, met: number, requiredToHave: number, results: ReturnType<typeof getRequirementResults> } | null
  * }>}
  */
 async function checkRank(uuid) {
@@ -49,6 +50,8 @@ async function checkRank(uuid) {
     next: {
       rank: getTargetRank(rule, guild.ranks, member.rank),
       passed: passesRequirements(stats, rule),
+      // Whether the promotion will happen by itself.
+      autoRank: config.minecraft.guildAutoRank?.enabled === true,
       met: results.filter(({ passed }) => passed).length,
       requiredToHave: getRequiredToHave(rule),
       results
