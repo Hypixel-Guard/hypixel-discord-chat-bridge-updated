@@ -1,7 +1,9 @@
-const minecraftCommand = require("../../contracts/minecraftCommand.js");
+const { getLatestProfile } = require("../../../API/functions/getLatestProfile.js");
 const { formatError } = require("../../contracts/helperFunctions.js");
-// @ts-ignore
-const { get } = require("axios");
+const { getColeweight } = require("../../../API/stats/coleweight.js");
+const minecraftCommand = require("../../contracts/minecraftCommand.js");
+
+const format = (value) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 class ColeweightCommand extends minecraftCommand {
   /** @param {import("minecraft-protocol").Client} minecraft */
@@ -10,7 +12,7 @@ class ColeweightCommand extends minecraftCommand {
 
     this.name = "coleweight";
     this.aliases = ["cw", "cole"];
-    this.description = "Coleweight, leaderboard position and top % of specified user.";
+    this.description = "Coleweight of specified user, calculated by the bot from their SkyBlock profile.";
     this.options = [
       {
         name: "username",
@@ -29,24 +31,14 @@ class ColeweightCommand extends minecraftCommand {
       const args = this.getArgs(message);
       player = args[0] || player;
 
-      const response = await get(`https://ninjune.dev/api/coleweight?username=${encodeURIComponent(player)}`, { timeout: 10000 }).catch((/** @type {any} */ err) => {
-        if (err?.code === "ECONNABORTED" || err?.code === "ETIMEDOUT") {
-          throw "Coleweight API is not responding right now. Please try again later!";
-        }
-        throw err;
-      });
-      const data = response?.data;
-      if (data === undefined) {
-        throw "Request to Coleweight API failed. Please try again!";
-      }
-
-      // The API returns HTTP 200 with { code, error } in the body for unknown players
-      if (data.error) {
-        throw data.code === 404 ? `${player} has no Coleweight data.` : data.error;
-      }
+      // Same calculation and profile choice as auto rank, so the number matches the promotion requirement.
+      const { username, profile, profileData } = await getLatestProfile(player, { bestProfile: true });
+      const coleweight = getColeweight(profile);
 
       this.send(
-        `${data.name}'s Coleweight: ${Number(data.coleweight).toLocaleString()} | Rank: #${Number(data.rank).toLocaleString()} | Top ${data.percentile}% (${data.profile})`
+        `${username}'s Coleweight: ${format(coleweight.total)} | Experience: ${format(coleweight.experience)} | Powder: ${format(coleweight.powder)} | Collection: ${format(
+          coleweight.collection
+        )} | Misc: ${format(coleweight.miscellaneous)} (${profileData?.cute_name ?? "Unknown"})`
       );
     } catch (error) {
       this.send(formatError(error));

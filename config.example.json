@@ -22,6 +22,7 @@
     "guildAutoRank": {
       "enabled": true,
       "interval": 6,
+      "scheduledDemotions": false,
       "rules": [
         {
           "name": "Member to Trusted",
@@ -145,6 +146,14 @@
         "roleId": ""
       },
       "guildMember": {
+        "enabled": false,
+        "roleId": ""
+      },
+      "guest": {
+        "enabled": false,
+        "roleId": ""
+      },
+      "veteran": {
         "enabled": false,
         "roleId": ""
       },

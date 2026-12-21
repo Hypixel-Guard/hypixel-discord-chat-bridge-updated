@@ -61,7 +61,7 @@ class CommandHandler {
     return false;
   }
 
-  handle(player, message, officer, staff = false) {
+  handle(player, message, officer, staff = false, discordUserId = null) {
     if (message.startsWith(this.prefix)) {
       if (config.minecraft.commands.normal === false) {
         return;
@@ -81,6 +81,8 @@ class CommandHandler {
         command.officer = officer;
         // Staff (and anyone in officer chat) skip cooldowns, and their uses don't start one for others.
         command.staff = staff || officer;
+        // Set when the command was typed in Discord rather than in-game.
+        command.discordUserId = discordUserId;
         // Some commands only reply with a usage error without arguments, which shouldn't cost a cooldown.
         const usageErrorOnly = command.skipCooldownWithoutArgs === true && args.length === 0;
         if (!command.staff && !usageErrorOnly && this.isOnCooldown(command)) {

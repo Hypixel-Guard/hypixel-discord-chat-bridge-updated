@@ -1,7 +1,8 @@
 const { getLatestProfile } = require("../../API/functions/getLatestProfile.js");
 const { getChocolateFactory } = require("../../API/stats/chocolateFactory.js");
 const { getCrimsonIsle, getKuudra } = require("../../API/stats/crimson.js");
-const { getSkillAverage } = require("../../API/constants/skills.js");
+const { getSkillAverage, getOverflowSkillAverage } = require("../../API/constants/skills.js");
+const { getColeweight } = require("../../API/stats/coleweight.js");
 const { ProfileNetworthCalculator } = require("skyhelper-networth");
 const HypixelDiscordChatBridgeError = require("./errorHandler.js");
 const { getDungeons } = require("../../API/stats/dungeons.js");
@@ -46,7 +47,7 @@ async function getPlayerVariableStats(uuid, hypixelGuild = null, player = null, 
 
   if (!skyblock) {
     fetches.push(
-      getLatestProfile(uuid, { museum: true })
+      getLatestProfile(uuid, { museum: true, bestProfile: true })
         .catch(() => ({ profile: null, profileData: null }))
         // @ts-ignore
         .then((s) => (skyblock = s))
@@ -207,6 +208,8 @@ async function getPlayerVariableStats(uuid, hypixelGuild = null, player = null, 
     skyblockLevel: Math.floor((profile?.leveling?.experience ?? 0) / 100),
 
     skyblockSkillsAverageLevel: getSkillAverage(profile, null),
+    skyblockSkillsOverflowAverageLevel: Number(getOverflowSkillAverage(profile).toFixed(2)),
+    skyblockColeweight: Number(getColeweight(profile).total.toFixed(2)),
     skyblockSkillsFarmingLevel: skills?.farming?.level ?? 0,
     skyblockSkillsMiningLevel: skills?.mining?.level ?? 0,
     skyblockSkillsCombatLevel: skills?.combat?.level ?? 0,
