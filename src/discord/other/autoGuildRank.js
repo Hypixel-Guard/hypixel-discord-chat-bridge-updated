@@ -6,64 +6,9 @@ const { getUsername } = require("../../contracts/API/mowojangAPI.js");
 const config = require("../../../config.json");
 const cron = require("node-cron");
 const { loadDemotionBlacklist, isDemotionBlacklisted } = require("../../contracts/demotionBlacklist.js");
+const { isSkyblockApiError, getRequiredToHave, getFromRanks, shouldApplyRule, getRequirementResults } = require("../../contracts/rankRules.js");
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function isSkyblockApiError(error) {
-  if (error instanceof Error) {
-    return true;
-  }
-
-  const message = String(error ?? "");
-  return /failed|throttle|rate limit|api key|try again/i.test(message);
-}
-
-function getRequiredToHave(rule) {
-  return rule.requiredToHave ?? Object.keys(rule.requirements ?? {}).length;
-}
-
-function getFromRanks(rule) {
-  if (Array.isArray(rule.fromRanks)) return rule.fromRanks;
-  if (typeof rule.fromRank === "string") return [rule.fromRank];
-  return [];
-}
-
-function passesRequirements(stats, rule) {
-  const requirements = getRequirementResults(stats, rule);
-  const passed = requirements.filter(({ passed }) => passed).length;
-
-  return passed >= getRequiredToHave(rule);
-}
-
-function shouldApplyRule(stats, rule) {
-  const action = String(rule.action ?? "promote").toLowerCase();
-  if (action === "demote") {
-    const requirements = getRequirementResults(stats, rule);
-    const passed = requirements.filter(({ passed }) => passed).length;
-    const missing = requirements.filter(({ missing }) => missing).length;
-
-    return passed + missing < getRequiredToHave(rule);
-  }
-
-  return passesRequirements(stats, rule);
-}
-
-function getRequirementResults(stats, rule) {
-  return Object.entries(rule.requirements ?? {}).map(([key, required]) => {
-    const raw = stats?.[key];
-    const missing = raw === null || raw === undefined || raw === "" || typeof raw === "boolean" || Number.isNaN(Number(raw));
-    const has = missing ? NaN : Number(raw);
-    const requiredNum = Number(required);
-
-    return {
-      key,
-      required: requiredNum,
-      has,
-      missing,
-      passed: !missing && Number.isFinite(requiredNum) && has >= requiredNum
-    };
-  });
-}
 
 function getActionText(action) {
   return action === "demote" ? "demoted" : "promoted";
@@ -238,4 +183,4 @@ if (config.minecraft.guildAutoRank?.enabled) {
   });
 }
 
-module.exports = { runAutoGuildRank, shouldApplyRule, getRequirementResults };
+module.exports = { runAutoGuildRank };

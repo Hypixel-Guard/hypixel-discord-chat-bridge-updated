@@ -121,6 +121,7 @@ Run `/help` in Discord for the full list with options, or `/credits` to see who 
 | `/inactivity` | Tell staff you'll be away, for up to the configured maximum |
 | `/toggleping` | Choose whether guild members can ping you from Minecraft |
 | `/requirements` | Check whether a player meets the guild requirements |
+| `/rankcheck` | Show a player's guild rank, and which requirements for the next one they do and don't meet |
 | `/guildtop`, `/guildfull`, `/online` | Top GEXP earners, how full the guild is, and who's online |
 | `/command-stats` | The most used commands, in Minecraft, Discord or both, for all time or recent days |
 | `/boop`, `/ping`, `/uptime`, `/info`, `/help`, `/credits` | Small utilities |
@@ -147,6 +148,7 @@ Run `/help` in Discord for the full list with options, or `/credits` to see who 
 Type these in guild chat with the `!` prefix, e.g. `!skills ThyRandomOne`. Most take an optional player name and default to whoever typed them.
 
 - **SkyBlock:** `skyblock`, `level`, `skills`, `overflow`, `catacombs`, `personalbest`, `essence`, `slayer`, `networth`, `networthstats`, `truenetworth`, `coins`, `accessories`, `bestiary`, `fairysouls`, `hotm`, `forge`, `coleweight`, `foraging`, `garden`, `gardenoverflow`, `farmingweight`, `jacob`, `chocolatefactory`, `crimsonisle`, `kuudra`, `dojo`, `trophyfish`, `safari`, `tickets`, `obby`, `mayor`, `specialmayor`, `fetchur`
+- **Guild ranks:** `reqs <number>` shows a rank's name and requirements (1 is the rank people join with), `rankcheck` shows a player's rank and what they still need for the next one
 - **Item renders:** `render`, `armor`, `equipment`, `pet`
 - **Other games:** `player`, `guild`, `guildexp`, `bedwars`, `skywars`, `duels`, `UHC`, `megawalls`, `murdermystery`, `woolwars`
 - **Fun:** `8ball`, `ask`, `boop`, `boo`, `flip`, `d6`, `d20`, `calculate`, `quickmaths`, `unscramble`, `deport`, `blackadder`, `warpout`, and random pictures with `kitty`, `duck`, `chicken`, `rabbit`, `raccoon`, `dinosaur`, `picket`
