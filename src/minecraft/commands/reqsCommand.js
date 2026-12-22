@@ -36,8 +36,9 @@ class ReqsCommand extends minecraftCommand {
         return await this.send("No rank requirements have been set up yet.");
       }
 
-      const [input, ...extra] = this.getArgs(message).filter(Boolean);
-      const entry = /^\d+$/.test(input ?? "") && extra.length === 0 ? ladder[Number(input) - 1] : undefined;
+      // Anything after the rank number is ignored, so players can add filler text to dodge Hypixel's duplicate message check.
+      const [input] = this.getArgs(message).filter(Boolean);
+      const entry = /^\d+$/.test(input ?? "") ? ladder[Number(input) - 1] : undefined;
       if (entry === undefined) {
         return await this.sendLong(this.getUsage(ladder, input !== undefined));
       }
