@@ -119,10 +119,15 @@ describe("!reqs", () => {
     expect(await run(ReqsCommand, "!reqs 4")).toMatch(/^Rank 4: Hero /);
   });
 
-  it.each(["0", "5", "-1", "1.5", "abc", "1 2"])("explains the command for invalid input %s", async (input) => {
+  it.each(["0", "5", "-1", "1.5", "abc"])("explains the command for invalid input %s", async (input) => {
     expect(await run(ReqsCommand, `!reqs ${input}`)).toBe(
       "That isn't a valid rank number. Use !reqs <1-4> to see what a guild rank requires, e.g. !reqs 1 | Ranks: 1 = Member, 2 = Trusted, 3 = Elite, 4 = Hero"
     );
+  });
+
+  it("ignores anything after the rank number", async () => {
+    expect(await run(ReqsCommand, "!reqs 1 2")).toBe("Rank 1: Member (entrance) | Needs 1 of 2: Level 50 | Skill Avg 30");
+    expect(await run(ReqsCommand, "!reqs 4 randomtexthere")).toMatch(/^Rank 4: Hero /);
   });
 
   it("explains the command without input", async () => {
