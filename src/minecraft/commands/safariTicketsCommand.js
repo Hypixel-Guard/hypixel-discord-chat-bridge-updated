@@ -38,7 +38,7 @@ class SafariTicketsCommand extends minecraftCommand {
       const firstClass = tickets.first_class ?? 0;
       const total = basic + economy + premium + firstClass;
 
-      this.send(`${username}: Basic (${basic}), Economy (${economy}), Premium (${premium}), First-Class (${firstClass}), Total (${total})`);
+      this.send(`${username}'s Tickets: Basic (${basic}), Economy (${economy}), Premium (${premium}), First-Class (${firstClass}), Total (${total})`);
     } catch (error) {
       this.send(formatError(error));
     }
