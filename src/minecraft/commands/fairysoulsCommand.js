@@ -15,6 +15,11 @@ class FairySoulsCommand extends minecraftCommand {
         name: "username",
         description: "Minecraft username",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -25,10 +30,10 @@ class FairySoulsCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       player = args[0] || player;
 
-      const { username, profile, profileData } = await getLatestProfile(player);
+      const { username, profile, profileData } = await getLatestProfile(player, { profileName });
 
       const total = profileData.game_mode === "island" ? 5 : 253;
       const fairy_soul = profile.fairy_soul;

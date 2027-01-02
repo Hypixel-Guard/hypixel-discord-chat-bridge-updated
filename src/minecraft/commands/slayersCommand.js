@@ -21,6 +21,11 @@ class SlayersCommand extends minecraftCommand {
         name: "slayer",
         description: "Slayer type",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -31,13 +36,13 @@ class SlayersCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       const slayer = ["zombie", "spider", "wolf", "enderman", "blaze", "vampire"];
 
       const slayerType = slayer.includes(args[1]) ? args[1] : null;
       player = args[0] || player;
 
-      const { username, profile } = await getLatestProfile(player);
+      const { username, profile } = await getLatestProfile(player, { profileName });
 
       const slayerData = getSlayer(profile);
       if (slayerData === null) {

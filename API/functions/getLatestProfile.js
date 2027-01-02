@@ -29,11 +29,13 @@ function getBestProfile(allProfiles, uuid) {
 }
 
 /**
+ * The selected profile, the best one with `bestProfile`, or the one called `profileName`.
  * @param {string} uuid
  * @param {{
  *  museum?: boolean,
  *  garden?: boolean,
- *  bestProfile?: boolean
+ *  bestProfile?: boolean,
+ *  profileName?: string | null
  * }} options
  * @returns {Promise<import("../../types/profiles.js").LatestProfile>}
  */
@@ -50,13 +52,30 @@ async function getLatestProfile(uuid, options = { museum: false, garden: false, 
     ...(options?.garden ? await getGarden(data.profileData.profile_id) : {})
   });
 
-  const cacheKey = options?.bestProfile ? `${uuid}:best` : uuid;
-  if (cache.has(cacheKey)) {
-    const data = cache.get(cacheKey);
+  const { username, profiles, last_save } = await getProfiles(uuid);
+  const profileData = pickProfile(profiles, uuid, username, options);
+  const profile = profileData.members[uuid];
+  if (profile == null) {
+    throw "Uh oh, this player is not in this Skyblock profile.";
+  }
 
-    if (data.last_save + 300000 > Date.now()) {
-      return withExtras(data);
-    }
+  return withExtras({
+    // The reply says which profile it's about when someone asked for one.
+    username: `${formatUsername(username, profileData.game_mode)}${options?.profileName ? ` (${profileData.cute_name})` : ""}`,
+    rawUsername: username,
+    last_save,
+    profiles,
+    profile,
+    profileData,
+    uuid
+  });
+}
+
+/** All of a player's profiles, kept for 5 minutes. The museum and garden have their own caches. */
+async function getProfiles(uuid) {
+  const cached = cache.get(uuid);
+  if (cached && cached.last_save + 300000 > Date.now()) {
+    return cached;
   }
 
   const [username, { data: profileRes }] = await Promise.all([
@@ -76,32 +95,27 @@ async function getLatestProfile(uuid, options = { museum: false, garden: false, 
     throw "Player has no SkyBlock profiles.";
   }
 
-  const profileData = options?.bestProfile ? getBestProfile(allProfiles, uuid) : allProfiles.find((a) => a.selected) || null;
+  const output = { username, profiles: allProfiles, last_save: Date.now() };
+  cache.set(uuid, output);
+  return output;
+}
+
+/** @param {import("../../types/profiles").Profile[]} profiles */
+function pickProfile(profiles, uuid, username, { bestProfile, profileName } = {}) {
+  if (profileName) {
+    const own = profiles.filter((profile) => profile?.members?.[uuid] != null);
+    const named = own.find((profile) => profile.cute_name?.toLowerCase() === profileName.toLowerCase());
+    if (!named) {
+      throw `${username} has no ${profileName} profile. Theirs: ${own.map((profile) => profile.cute_name).join(", ")}.`;
+    }
+    return named;
+  }
+
+  const profileData = bestProfile ? getBestProfile(profiles, uuid) : profiles.find((profile) => profile.selected);
   if (profileData == null) {
     throw "Player does not have selected profile.";
   }
-
-  const profile = profileData.members[uuid];
-  if (profile == null) {
-    throw "Uh oh, this player is not in this Skyblock profile.";
-  }
-
-  const output = {
-    username: formatUsername(username, profileData.game_mode),
-    rawUsername: username,
-    last_save: Date.now(),
-    profiles: profileRes.profiles,
-    profile: profile,
-    profileData: profileData,
-    uuid: uuid
-  };
-
-  // The museum and garden are left out of the cache, since this player may have been looked up without them.
-  // Both keep their own.
-  cache.set(cacheKey, output);
-
-  // @ts-ignore
-  return withExtras(output);
+  return profileData;
 }
 
 module.exports = { getLatestProfile };

@@ -18,6 +18,11 @@ class FarmingweightCommand extends minecraftCommand {
         name: "username",
         description: "Minecraft username",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -28,7 +33,7 @@ class FarmingweightCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       player = args[0] || player;
 
       // The weight endpoints only accept UUIDs, so resolve the username first
@@ -39,7 +44,13 @@ class FarmingweightCommand extends minecraftCommand {
         });
 
       const weight = (await get(`${ELITE_API}/weight/${account.id}`))?.data;
-      const profile = weight?.profiles?.find((p) => p.profileId === weight.selectedProfileId) ?? weight?.profiles?.[0];
+      const profiles = weight?.profiles ?? [];
+      const profile = profileName
+        ? profiles.find((p) => p.profileName?.toLowerCase() === profileName.toLowerCase())
+        : (profiles.find((p) => p.profileId === weight.selectedProfileId) ?? profiles[0]);
+      if (profile === undefined && profiles.length > 0) {
+        throw `${account.name} has no Farming Weight data on ${profileName}.`;
+      }
       if (profile === undefined) {
         throw `${account.name} has no Farming Weight data.`;
       }

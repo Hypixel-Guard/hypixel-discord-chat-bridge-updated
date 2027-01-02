@@ -21,6 +21,11 @@ class SkyblockCommand extends minecraftCommand {
         name: "username",
         description: "Minecraft username",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -31,10 +36,10 @@ class SkyblockCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       player = args[0] || player;
 
-      const { username, profile, museum, profileData } = await getLatestProfile(player, { museum: true });
+      const { username, profile, museum, profileData } = await getLatestProfile(player, { museum: true, profileName });
       const bankingBalance = profileData.banking?.balance ?? 0;
 
       const networthManager = new ProfileNetworthCalculator(profile, museum, bankingBalance);

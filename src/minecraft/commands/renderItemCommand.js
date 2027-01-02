@@ -23,6 +23,11 @@ class RenderCommand extends minecraftCommand {
         name: "slot",
         description: "Slot number of item to render (1-36)",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -35,7 +40,7 @@ class RenderCommand extends minecraftCommand {
     // CREDITS: by @Altpapier (https://github.com/Altpapier/hypixel-discord-guild-bridge/blob/master/ingameCommands/render.js)
     try {
       let itemNumber = 0;
-      const arg = this.getArgs(message);
+      const { args: arg, profileName } = this.getProfileArgs(message);
       if (!arg[0]) {
         return this.send("Wrong Usage: !render [name] [slot]");
       }
@@ -51,7 +56,7 @@ class RenderCommand extends minecraftCommand {
         }
       }
 
-      const { profile, username } = await getLatestProfile(player);
+      const { profile, username } = await getLatestProfile(player, { profileName });
       if (profile.inventory?.inv_contents?.data === undefined) {
         throw `${username} has Inventory API off.`;
       }

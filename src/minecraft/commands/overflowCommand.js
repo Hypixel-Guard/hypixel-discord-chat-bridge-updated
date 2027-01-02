@@ -18,6 +18,11 @@ class OverflowCommand extends minecraftCommand {
         name: "username",
         description: "Minecraft username",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -28,10 +33,10 @@ class OverflowCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       player = args[0] || player;
 
-      const { username, profile, profileData } = await getLatestProfile(player);
+      const { username, profile, profileData } = await getLatestProfile(player, { profileName });
 
       const skills = getSkills(profile, profileData);
       if (!skills) {
