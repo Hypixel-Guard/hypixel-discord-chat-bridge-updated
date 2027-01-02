@@ -107,7 +107,7 @@ To copy a Discord ID, turn on Developer Mode in Discord's settings, then right-c
 
 Guild chat messages, such as the join message, can be edited in `messages.json`.
 
-**Where the bot keeps its data:** the `data/` folder holds linked accounts, inactivity notices, GEXP history, command usage stats, the demotion blacklist and the other blacklists. It's not in git, so back it up when moving the bot to a new server.
+**Where the bot keeps its data:** the `data/` folder holds linked accounts, inactivity notices, GEXP history, command usage stats, the guild blacklist, the demotion blacklist and the other blacklists. It's not in git, so back it up when moving the bot to a new server.
 
 ## Discord commands
 
@@ -132,14 +132,15 @@ Run `/help` in Discord for the full list with options, or `/credits` to see who 
 |---|---|
 | `/gexp` | GEXP report for a day, week, two weeks or month |
 | `/gexp-report` | Preview the weekly GEXP report, or post it now with `post:True` |
-| `/gexpcheck` | Members under a set amount of GEXP |
+| `/gexpcheck` | Members under a set amount of weekly GEXP. Filter by rank, verification, inactivity or blacklist, then create a list of kick commands and optionally run them. |
 | `/autorank` | Check every member against the auto-rank rules. Shows a preview by default; `apply:True` promotes and demotes for real. |
 | `/demotion-blacklist add/remove/list` | Players auto rank will never demote (they can still be promoted) |
 | `/manage-inactivity add/remove/list` | Manage inactivity notices. Leave `time` empty for no end date. |
-| `/invite`, `/kick`, `/promote`, `/demote`, `/mute`, `/unmute` | Guild moderation |
+| `/invite`, `/kick`, `/promote`, `/demote`, `/set-rank`, `/mute`, `/unmute` | Guild moderation. The reply says what Hypixel answered, so a refused command shows as an error. |
+| `/blacklist add/remove/get` | People who aren't welcome in the guild. Staff are warned when they ask to join or enter the Discord, and they're never auto-accepted. |
 | `/say`, `/msg`, `/execute` | Send messages or commands as the Minecraft bot |
-| `/blacklist`, `/chatblacklist`, `/commandblacklist`, `/viewblacklist` | Block players from the bot, from the bridge, or from `!` commands |
-| `/linked`, `/force-verify`, `/force-update` | See and fix linked accounts and roles |
+| `/ignore`, `/chatblacklist`, `/command-blacklist`, `/viewblacklist` | Put players on the bot's Hypixel ignore list, or block them from the bridge or from `!` commands |
+| `/linked`, `/force-verify`, `/force-unverify`, `/force-update` | See and fix linked accounts and roles |
 | `/edit-events`, `/edit-messages` | Change event and message settings |
 | `/update-channels`, `/purge`, `/debugmode`, `/check-api-key`, `/restart` | Maintenance |
 
@@ -147,7 +148,7 @@ Run `/help` in Discord for the full list with options, or `/credits` to see who 
 
 Type these in guild chat with the `!` prefix, e.g. `!skills ThyRandomOne`. Most take an optional player name and default to whoever typed them.
 
-- **SkyBlock:** `skyblock`, `level`, `skills`, `overflow`, `catacombs`, `personalbest`, `essence`, `slayer`, `networth`, `networthstats`, `truenetworth`, `coins`, `accessories`, `bestiary`, `fairysouls`, `hotm`, `forge`, `coleweight`, `foraging`, `garden`, `gardenoverflow`, `farmingweight`, `jacob`, `chocolatefactory`, `crimsonisle`, `kuudra`, `dojo`, `trophyfish`, `safari`, `tickets`, `obby`, `mayor`, `specialmayor`, `fetchur`
+- **SkyBlock:** `skyblock`, `level`, `skills`, `overflow`, `catacombs`, `personalbest`, `f1`-`f7` and `m1`-`m7`, `rtca`, `essence`, `slayer`, `networth`, `networthstats`, `truenetworth`, `coins`, `accessories`, `bestiary`, `fairysouls`, `hotm`, `forge`, `coleweight`, `foraging`, `garden`, `gardenoverflow`, `farmingweight`, `jacob`, `chocolatefactory`, `crimsonisle`, `kuudra`, `dojo`, `trophyfish`, `safari`, `tickets`, `obby`, `mayor`, `specialmayor`, `fetchur`
 - **Guild ranks:** `reqs <number>` shows a rank's name and requirements (1 is the rank people join with), `rankcheck` shows a player's rank and what they still need for the next one
 - **Item renders:** `render`, `armor`, `equipment`, `pet`
 - **Other games:** `player`, `guild`, `guildexp`, `bedwars`, `skywars`, `duels`, `UHC`, `megawalls`, `murdermystery`, `woolwars`

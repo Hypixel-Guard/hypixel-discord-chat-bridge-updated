@@ -1,3 +1,4 @@
+const { runGuildAction } = require("../../contracts/guildAction.js");
 const { SuccessEmbed } = require("../../contracts/embedHandler.js");
 
 module.exports = {
@@ -10,7 +11,8 @@ module.exports = {
       name: "username",
       description: "Minecraft Username",
       type: 3,
-      required: true
+      required: true,
+      autocomplete: true
     },
     {
       name: "reason",
@@ -22,7 +24,7 @@ module.exports = {
 
   execute: async (interaction) => {
     const [name, reason] = [interaction.options.getString("username"), interaction.options.getString("reason")];
-    bot.chat(`/g kick ${name} ${reason}`);
+    await runGuildAction("kick", name, reason);
 
     const embed = new SuccessEmbed(`Successfully kicked **${name}** from the guild.`);
 

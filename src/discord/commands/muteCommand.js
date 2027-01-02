@@ -1,3 +1,4 @@
+const { runGuildAction } = require("../../contracts/guildAction.js");
 const { SuccessEmbed } = require("../../contracts/embedHandler.js");
 
 module.exports = {
@@ -10,7 +11,8 @@ module.exports = {
       name: "username",
       description: "Minecraft Username",
       type: 3,
-      required: true
+      required: true,
+      autocomplete: true
     },
     {
       name: "time",
@@ -22,7 +24,8 @@ module.exports = {
 
   execute: async (interaction) => {
     const [name, time] = [interaction.options.getString("username"), interaction.options.getString("time")];
-    bot.chat(`/g mute ${name} ${time}`);
+    const isEveryone = name.toLowerCase() === "everyone";
+    await runGuildAction(isEveryone ? "muteGuild" : "mute", name, time);
 
     const embed = new SuccessEmbed(`Successfully muted **${name}** for ${time}.`);
 

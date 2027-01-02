@@ -15,6 +15,9 @@ const hypixel = require("../../contracts/API/HypixelRebornAPI.js");
 const { getUUID } = require("../../contracts/API/mowojangAPI.js");
 const eventHandler = require("../../contracts/EventHandler.js");
 const { isUuid } = require("../../../API/utils/uuid.js");
+const { findBlacklisted } = require("../../contracts/guildBlacklist.js");
+const { blacklistEmbed } = require("../../contracts/blacklistEmbed.js");
+const { loadLinked } = require("../../contracts/linkedAccounts.js");
 const messages = require("../../../messages.json");
 const config = require("../../../config.json");
 const { readFileSync } = require("fs");
@@ -57,23 +60,29 @@ class StateHandler extends eventHandler {
       const username = replaceAllRanks(
         message.split("has requested to join the Guild!")[0].replaceAll("-----------------------------------------------------\n", "")
       ).trim();
-      const logMessage = await client.channels.cache.get(`${config.discord.channels.loggingChannel}`).send({
-        embeds: [{ color: 2067276, description: replaceVariablesEscaped(messages.requestMessage, { username }) }],
-        components: [
-          new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId(`joinRequestAccept:${username}`).setLabel("Accept Request").setStyle(ButtonStyle.Success)
-          )
-        ]
-      });
+      const embeds = [{ color: 2067276, description: replaceVariablesEscaped(messages.requestMessage, { username }) }];
+      const buttons = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(`joinRequestAccept:${username}`).setLabel("Accept Request").setStyle(ButtonStyle.Success)
+      );
+      const logMessage = await client.channels.cache.get(`${config.discord.channels.loggingChannel}`).send({ embeds, components: [buttons] });
+
+      const { entry: blacklisted, checked: blacklistChecked } = await this.checkBlacklist(username);
+      if (blacklisted) {
+        embeds.push(blacklistEmbed(blacklisted, "⚠️ This player is on the guild blacklist"));
+        buttons.addComponents(new ButtonBuilder().setCustomId(`blacklist:view:${blacklisted.id}`).setLabel("View Blacklist").setStyle(ButtonStyle.Danger));
+        await logMessage.edit({ embeds, components: [buttons] });
+        bot.chat(`/oc [WARNING!] ${username} is blacklisted: ${blacklisted.reason.replace(/\s+/g, " ")}`.slice(0, 256));
+        await delay(1000);
+      }
 
       if (config.minecraft.guildRequirements.enabled) {
         const uuid = await getUUID(username);
         const data = await checkRequirements(uuid);
         bot.chat(`/oc ${data.username} ${data.passed ? "meets" : "Doesn't meet"} Requirements. More info in the guild logs channel`);
         await delay(1000);
-        if (data.passed && config.minecraft.guildRequirements.autoAccept) bot.chat(`/guild accept ${username}`);
+        if (data.passed && config.minecraft.guildRequirements.autoAccept && blacklistChecked && !blacklisted) bot.chat(`/guild accept ${username}`);
         const embed = generateEmbed(data);
-        await logMessage.edit({ embeds: [...logMessage.embeds, embed] });
+        await logMessage.edit({ embeds: [...embeds, embed] });
         await client.channels.cache.get(`${config.discord.channels.officerChannel}`).send({ embeds: [embed] });
       }
     }
@@ -303,7 +312,7 @@ class StateHandler extends eventHandler {
     if (this.isAlreadyBlacklistedMessage(message)) {
       return this.minecraft.broadcastHeadedEmbed({
         message: messages.alreadyBlacklistedMessage,
-        title: `Blacklist`,
+        title: `Ignore List`,
         color: 2067276,
         channel: "Guild"
       });
@@ -317,7 +326,7 @@ class StateHandler extends eventHandler {
           message: replaceVariablesEscaped(messages.blacklistMessage, {
             username
           }),
-          title: `Blacklist`,
+          title: `Ignore List`,
           color: 2067276,
           channel: "Guild"
         }),
@@ -325,7 +334,7 @@ class StateHandler extends eventHandler {
           message: replaceVariablesEscaped(messages.blacklistMessage, {
             username
           }),
-          title: `Blacklist`,
+          title: `Ignore List`,
           color: 2067276,
           channel: "Logger"
         })
@@ -339,7 +348,7 @@ class StateHandler extends eventHandler {
           message: replaceVariablesEscaped(messages.blacklistRemoveMessage, {
             username
           }),
-          title: `Blacklist`,
+          title: `Ignore List`,
           color: 2067276,
           channel: "Guild"
         }),
@@ -347,7 +356,7 @@ class StateHandler extends eventHandler {
           message: replaceVariablesEscaped(messages.blacklistRemoveMessage, {
             username
           }),
-          title: `Blacklist`,
+          title: `Ignore List`,
           color: 2067276,
           channel: "Logger"
         })
@@ -649,6 +658,17 @@ class StateHandler extends eventHandler {
 
       const officer = match.groups.chatType.includes("Officer");
       return this.command.handle(match.groups.username, match.groups.message, officer, isStaffGuildRank(match.groups.guildRank));
+    }
+  }
+
+  /** The player's guild blacklist entry, if any. `checked` is false when it couldn't be looked up. */
+  async checkBlacklist(username) {
+    try {
+      const uuid = await getUUID(username);
+      return { entry: findBlacklisted({ uuid, discordId: loadLinked()[uuid] }), checked: true };
+    } catch (error) {
+      console.error(`Unable to check ${username} against the guild blacklist: ${error?.message ?? error}`);
+      return { entry: undefined, checked: false };
     }
   }
 
