@@ -11,6 +11,7 @@ const TITLE_BY_STATUS = {
 module.exports = {
   name: "check-api-key",
   description: "Checks whether Hypixel's API is currently reachable and accepting the bot's key.",
+  moderatorOnly: true,
   // Visible to the whole channel so everyone can see why Hypixel data isn't loading.
   publicReply: true,
 

@@ -62,7 +62,7 @@ const command = (file) => require(`../src/discord/commands/${file}Command.js`);
 const json = (builder) => (builder?.toJSON ? builder.toJSON() : builder);
 
 const commands = new Map(
-  ["kick", "promote", "setRank", "mute", "unmute", "invite", "blacklist", "forceUnverify", "gexpCheck", "gexp"].map((file) => [command(file).name, command(file)])
+  ["kick", "promote", "setRank", "mute", "unmute", "invite", "blacklist", "forceUnverify", "gexpCheck", "gexp", "purge", "checkApiKey"].map((file) => [command(file).name, command(file)])
 );
 
 let folder;
@@ -365,6 +365,25 @@ describe("/gexpcheck", () => {
     expect(text(await press("run"))).toContain("already used");
     expect(sent).toHaveLength(2);
     expect(logStaffAction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("maintenance commands", () => {
+  const purge = async (amount, size) => {
+    const fake = interaction("command", { name: "purge", options: { amount } });
+    fake.channel = { bulkDelete: jest.fn(async () => ({ size })) };
+    await execute(fake);
+    expect(fake.channel.bulkDelete).toHaveBeenCalledWith(amount, true);
+    return text(fake);
+  };
+
+  it("/purge says how many messages it deleted", async () => {
+    expect(await purge(5, 5)).toBe("Deleted 5 messages.");
+    expect(await purge(5, 1)).toBe("Deleted 1 message. Messages older than 14 days can't be purged.");
+  });
+
+  it("/check-api-key is for staff only", async () => {
+    expect(text(await run("command", { name: "check-api-key", roles: [] }))).toContain("don't have permission");
   });
 });
 
