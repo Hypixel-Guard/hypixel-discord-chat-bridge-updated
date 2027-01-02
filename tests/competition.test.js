@@ -362,7 +362,7 @@ describe("weekly competitions", () => {
     expect(load()).toMatchObject({ current: null, bans: [{ stat: "mining" }] });
   });
 
-  it("takes a ban back when the coins turn out to be missing, and has someone else confirm them", async () => {
+  it("takes a ban back when the coins turn out to be missing, and lets staff confirm their own", async () => {
     const id = pledge("a", "10m");
     const extra = pledge("a", "10m");
     competition.banStat({ discordId: "d-a", uuid: "a", username: "a", stat: "mining" });
@@ -372,7 +372,8 @@ describe("weekly competitions", () => {
     expect(load()).toMatchObject({ bans: [], donations: [] });
 
     const own = pledge("b", "50m", null);
-    expect(() => competition.receivePledge({ id: own, holder: "Duck_", staffId: "d-b" })).toThrow(/Someone else on staff/);
+    competition.receivePledge({ id: own, holder: "Duck_", staffId: "d-b" });
+    expect(load().donations).toMatchObject([{ username: "b", amount: 5e7 }]);
   });
 
   it("gives sponsors a role for 7 days, and keeps them in the top donors", async () => {
