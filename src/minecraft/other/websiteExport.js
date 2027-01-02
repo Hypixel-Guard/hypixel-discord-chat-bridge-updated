@@ -11,6 +11,7 @@ const { startWebsiteRequests } = require("./websiteRequests.js");
 const { populateUsernames, refreshGexpHistory } = require("./gexpTracker.js");
 const { loadBlacklist, findBlacklisted } = require("../../contracts/guildBlacklist.js");
 const { loadLinked } = require("../../contracts/linkedAccounts.js");
+const { describeCompetition } = require("../../contracts/competition.js");
 const { titleCaseCamel } = require("../../contracts/helperFunctions.js");
 const {
   formatAmount,
@@ -178,6 +179,7 @@ async function buildStaffData(guild, history, { refresh = true } = {}) {
     })),
     historySince: loadGuildHistory().since ?? null,
     history: loadGuildHistory().events.map(({ uuid, username, ...event }) => ({ uuid, name: history.members[uuid]?.username ?? username, ...event })),
+    competition: describeCompetition(),
     commands: { since: getCommandStats().since, week: commands(7), month: commands(30), all: commands(null) }
   };
 }
@@ -197,6 +199,12 @@ let latest = null;
 /** Only the bot and the file's group may read this one. The website is in that group. */
 async function writeStaffData(staffFile, options) {
   writeData(staffFile, await buildStaffData(latest.guild, latest.history, options), 0o640);
+}
+
+/** Writes it again after something in it changed. */
+async function refreshStaffData() {
+  if (!latest || !config.website.staffFile) return;
+  await writeStaffData(config.website.staffFile, { refresh: false }).catch((error) => console.error(`Unable to update the website's staff data: ${error.message}`));
 }
 
 async function exportWebsiteData({ file, staffFile } = config.website) {
@@ -225,10 +233,8 @@ function startWebsiteExport() {
 
   const { staffFile } = config.website;
   if (staffFile) {
-    startWebsiteRequests(path.join(path.dirname(staffFile), "bot.sock"), async () => {
-      if (latest) await writeStaffData(staffFile, { refresh: false }).catch((error) => console.error(`Unable to update the website's staff data: ${error.message}`));
-    });
+    startWebsiteRequests(path.join(path.dirname(staffFile), "bot.sock"), refreshStaffData);
   }
 }
 
-module.exports = { buildStaffData, buildWebsiteData, exportWebsiteData, startWebsiteExport };
+module.exports = { buildStaffData, buildWebsiteData, exportWebsiteData, refreshStaffData, startWebsiteExport };

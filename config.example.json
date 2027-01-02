@@ -133,7 +133,13 @@
     "enabled": false,
     "file": "data/website.json",
     "staffFile": "",
-    "trackStats": true
+    "trackStats": true,
+    "competitions": {
+      "enabled": true,
+      "channel": "",
+      "url": "",
+      "holders": ["AirVeil", "ducksterr_", "paradox_64"]
+    }
   },
   "verification": {
     "enabled": false,

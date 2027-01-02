@@ -7,8 +7,9 @@ const CommandHandler = require("./CommandHandler.js");
 const { refreshGuildMemberCount } = require("./other/guildCapacityMonitor.js");
 const { startGexpTracking } = require("./other/gexpTracker.js");
 const { startGexpWeeklyReport } = require("./other/gexpWeeklyReport.js");
+const { startCompetitions } = require("./other/competitionRunner.js");
 const { startStatTracking } = require("./other/statTracker.js");
-const { startWebsiteExport } = require("./other/websiteExport.js");
+const { refreshStaffData, startWebsiteExport } = require("./other/websiteExport.js");
 const config = require("../../config.json");
 const { cleanText } = require("../contracts/filter.js");
 const { suppressRepeatNotice } = require("../contracts/repeatNotice.js");
@@ -55,6 +56,7 @@ class MinecraftManager extends CommunicationBridge {
       startGexpWeeklyReport();
       startWebsiteExport();
       startStatTracking();
+      startCompetitions(refreshStaffData);
     });
   }
 

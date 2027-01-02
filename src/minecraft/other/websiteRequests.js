@@ -5,6 +5,7 @@
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
 const { addToGuildBlacklist, findBlacklisted, getBlacklistEntry, removeFromGuildBlacklist, setBlacklistReason } = require("../../contracts/guildBlacklist.js");
 const { addInactivityByStaff, endInactivity, endOwnInactivity, submitInactivity } = require("../../contracts/inactivity.js");
+const { addPledge, findPledge, joinCompetition, leaveCompetition, receivePledge, removePledge } = require("../../contracts/competition.js");
 const { getUUID, getUsername } = require("../../contracts/API/mowojangAPI.js");
 const { logStaffAction } = require("../../contracts/staffCommandLog.js");
 const { loadLinked } = require("../../contracts/linkedAccounts.js");
@@ -17,6 +18,7 @@ const MAX_BODY = 4096;
 const MAX_REASON = 200;
 // Every change is posted for staff, so adding and ending notices over and over would flood their channel.
 const MAX_OWN_CHANGES = 6;
+const MAX_COMPETITION_CHANGES = 20;
 const HOUR_MS = 60 * 60 * 1000;
 
 async function readJson(request) {
@@ -50,13 +52,15 @@ function checkDays(days) {
 
 const ownChanges = new Map();
 
-/** Refuses someone who changed their own notice too often in the last hour. Only changes that worked count. */
-async function limitOwnChanges(discordId, change) {
-  const recent = (ownChanges.get(discordId) ?? []).filter((time) => Date.now() - time < HOUR_MS);
-  if (recent.length >= MAX_OWN_CHANGES) refuse("You changed your notice a lot in the last hour. Please try again later.");
+/** Refuses someone who changed their notice or competition too often in the last hour. Only changes that worked count. */
+async function limitOwnChanges(discordId, url, change) {
+  const [what, limit] = url.startsWith("/competition/") ? ["competition", MAX_COMPETITION_CHANGES] : ["notice", MAX_OWN_CHANGES];
+  const key = `${what} ${discordId}`;
+  const recent = (ownChanges.get(key) ?? []).filter((time) => Date.now() - time < HOUR_MS);
+  if (recent.length >= limit) refuse("You changed this a lot in the last hour. Please try again later.");
 
   const reply = await change();
-  ownChanges.set(discordId, [...recent, Date.now()]);
+  ownChanges.set(key, [...recent, Date.now()]);
   return reply;
 }
 
@@ -66,8 +70,30 @@ async function addOwnInactivity({ discordId, uuid, days, reason }) {
   return { reason: entry.reason, expire: entry.expire };
 }
 
-// What members can do for themselves, from My page.
+/** Something about the competition, for the member the request is from. */
+const competitionAction =
+  (run) =>
+  async ({ discordId, uuid, ...data }) => {
+    if (!config.website?.competitions?.enabled) refuse("Competitions are turned off.");
+    if (typeof uuid !== "string" || loadLinked()[uuid] !== discordId) refuse("You are not linked to a Minecraft account.");
+    // Last, so that nothing in the request can replace who they are.
+    await run({ ...data, discordId, uuid, username: await getUsername(uuid) });
+    return { done: true };
+  };
+
+// What members can do for themselves, from My page and the competition page.
 const OWN_ACTIONS = {
+  "/competition/join": competitionAction(({ discordId, uuid, username }) => joinCompetition({ discordId, uuid, username })),
+  "/competition/leave": competitionAction(({ uuid }) => leaveCompetition(uuid)),
+  "/competition/pledge": competitionAction(async ({ discordId, uuid, username, amount }) => {
+    const pledge = addPledge({ uuid, username, amount });
+    // So that staff know someone has coins to hand in.
+    await logStaffAction(
+      { client, user: { id: discordId } },
+      { name: "competition pledge (website)", input: `${pledge.amount.toLocaleString("en-CA")} coins`, status: "success" }
+    );
+  }),
+  "/competition/unpledge": competitionAction(({ uuid, id }) => removePledge({ id, uuid })),
   "/inactivity": addOwnInactivity,
   "/inactivity/end": async ({ discordId, uuid }) => {
     await endOwnInactivity({ discordId, uuid });
@@ -99,6 +125,17 @@ const STAFF_ACTIONS = {
   "/staff/inactivity/remove": async ({ username }) => {
     const { uuid, username: name } = await resolvePlayer(username);
     return { input: name, run: () => endInactivity(uuid) || refuse(`${name} isn't on an inactivity notice.`) };
+  },
+  "/staff/competition/received": async ({ id, holder }) => {
+    const { username, amount } = findPledge(id);
+    return {
+      input: `${username}, ${amount.toLocaleString("en-CA")} coins, held by ${String(holder).slice(0, 20)}`,
+      run: (staffId) => receivePledge({ id, holder, staffId })
+    };
+  },
+  "/staff/competition/remove": async ({ id }) => {
+    const { username, amount, received } = findPledge(id);
+    return { input: `${username}, ${amount.toLocaleString("en-CA")} coins${received ? `, held by ${received.holder}` : ""}`, run: () => removePledge({ id }) };
   },
   "/staff/blacklist/add": async ({ username, reason }) => {
     const text = checkReason(reason, { required: true, max: 1000 });
@@ -159,7 +196,7 @@ function startWebsiteRequests(file, onChange) {
       if (request.method !== "POST" || (!isStaffAction && !Object.hasOwn(OWN_ACTIONS, request.url))) return send(404, { error: "Unknown request." });
 
       const data = await readJson(request);
-      const reply = isStaffAction ? await runStaffAction(request.url, data) : await limitOwnChanges(data.discordId, () => OWN_ACTIONS[request.url](data));
+      const reply = isStaffAction ? await runStaffAction(request.url, data) : await limitOwnChanges(data.discordId, request.url, () => OWN_ACTIONS[request.url](data));
       // First, so the website already shows it when it loads its data again.
       await onChange();
       send(200, reply);

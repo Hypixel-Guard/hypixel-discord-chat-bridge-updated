@@ -136,6 +136,29 @@ describe("requests from the website", () => {
     expect(statuses).toEqual([200, 200, 200, 200, 200, 200, 400, 400]);
   });
 
+  it("handles the competition for whoever is linked, and the pool for staff", async () => {
+    const act = (action, data) => post({ discordId: "200", uuid: "alt", ...data }, `/competition/${action}`);
+    const state = () => JSON.parse(fs.readFileSync("data/competition.json", "utf8"));
+    for (const who of [{ discordId: "100" }, { uuid: undefined }, { uuid: "toString" }]) expect((await act("join", who)).error).toMatch(/not linked/);
+
+    // The name comes from the account, not from the request.
+    expect((await act("join", { username: "Fake" })).status).toBe(200);
+    expect(state().entrants).toEqual({ alt: { username: "Alex", discordId: "200" } });
+    await act("pledge", { amount: "50m" });
+    expect(log.mock.calls[0][0].embeds[0].data.description).toBe("<@200> ran `competition pledge (website) 50,000,000 coins`");
+
+    const { id } = state().pledges[0];
+    const staff = (action, discordId) => post({ discordId, id, holder: "AirVeil" }, `/staff/competition/${action}`);
+    expect((await staff("received", "200")).error).toMatch(/permission/);
+    expect(state().pledges[0].received).toBeNull();
+    expect((await staff("received", "100")).status).toBe(200);
+    expect(state().pledges[0].received).toMatchObject({ holder: "AirVeil", by: "100" });
+    expect((await act("unpledge", { id })).error).toMatch(/ask staff/);
+    expect((await staff("remove", "100")).status).toBe(200);
+    expect((await act("leave")).status).toBe(200);
+    expect(state()).toMatchObject({ entrants: {}, pledges: [] });
+  });
+
   describe("from staff", () => {
     const staff = (action, data) => post({ discordId: "100", ...data }, `/staff/${action}`);
     const logged = () => log.mock.calls.map(([{ embeds }]) => embeds[0].data.description);
