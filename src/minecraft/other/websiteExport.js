@@ -1,10 +1,11 @@
 // Writes the data for the guild website (the hypixel-guard-website repository), to two files:
 // - `file` has what everyone may see. Nothing private (Discord links, inactivity, blacklist) may ever go in it.
-// - `staffFile` has what the website only shows to staff who log in with Discord.
+// - `staffFile` has what the website only shows after a Discord login: everything to staff, and to members what's about them.
 
 const { loadInactivity, isNoticeActive } = require("../../contracts/inactivity.js");
 const { getCommandStats } = require("../../contracts/commandStats.js");
 const { calculateMemberActivity } = require("../../contracts/gexpActivity.js");
+const { startWebsiteRequests } = require("./websiteRequests.js");
 const { populateUsernames, refreshGexpHistory } = require("./gexpTracker.js");
 const { loadBlacklist, findBlacklisted } = require("../../contracts/guildBlacklist.js");
 const { loadLinked } = require("../../contracts/linkedAccounts.js");
@@ -74,12 +75,13 @@ function getLinked() {
   }
 }
 
-async function buildStaffData(guild, history) {
+/** @param {{ refresh?: boolean }} [options] - Without `refresh` it goes by the Discord members that are already loaded. */
+async function buildStaffData(guild, history, { refresh = true } = {}) {
   const server = client.guilds.cache.get(config.discord.bot.serverID);
   if (!server) throw new Error("the Discord server isn't loaded yet.");
 
   // Roles and names come from this list, so it has to be complete.
-  const discordMembers = await server.members.fetch();
+  const discordMembers = refresh ? await server.members.fetch() : server.members.cache;
   const discordUser = (id) => {
     if (!id) return null;
     const member = discordMembers.get(id);
@@ -101,9 +103,12 @@ async function buildStaffData(guild, history) {
     // Who may open the staff pages. Someone who loses the role is gone from here within the hour.
     staff: [...discordMembers.filter((member) => member.roles.cache.has(config.discord.commands.commandRole)).keys()],
     weeklyGexp: required,
+    // The longest notice members can add for themselves, or null when notices are turned off.
+    maxInactivityDays: config.verification.inactivity?.enabled ? config.verification.inactivity.maxInactivityTime : null,
     members: guild.members.map((member) => {
       const activity = calculateMemberActivity(history.members[member.uuid]?.days, 7, end);
       return {
+        uuid: member.uuid,
         name: history.members[member.uuid]?.username ?? "Unknown",
         rank: member.rank ?? "Member",
         joined: member.joined ?? null,
@@ -116,6 +121,7 @@ async function buildStaffData(guild, history) {
       };
     }),
     inactivity: inactivity.map(([uuid, entry]) => ({
+      uuid,
       name: history.members[uuid]?.username ?? null,
       discord: discordUser(entry.id),
       reason: entry.reason ?? null,
@@ -142,13 +148,21 @@ function writeData(file, data, mode) {
   fs.renameSync(temporaryFile, file);
 }
 
+// What the last export went by, to write the staff file again in between without asking Hypixel.
+let latest = null;
+
+/** Only the bot and the file's group may read this one. The website is in that group. */
+async function writeStaffData(staffFile, options) {
+  writeData(staffFile, await buildStaffData(latest.guild, latest.history, options), 0o640);
+}
+
 async function exportWebsiteData({ file, staffFile } = config.website) {
   const { guild, history } = await refreshGexpHistory();
   await populateUsernames(guild.members, history);
   writeData(file, buildWebsiteData(guild, history), 0o644);
 
-  // Only the bot and the file's group may read this one. The website is in that group.
-  if (staffFile) writeData(staffFile, await buildStaffData(guild, history), 0o640);
+  latest = { guild, history };
+  if (staffFile) await writeStaffData(staffFile);
 }
 
 let started = false;
@@ -161,6 +175,13 @@ function startWebsiteExport() {
   run();
   // 25 minutes past the hour, away from the daily GEXP collection (:05) and the weekly report (:15).
   cron.schedule("25 * * * *", run);
+
+  const { staffFile } = config.website;
+  if (staffFile) {
+    startWebsiteRequests(path.join(path.dirname(staffFile), "bot.sock"), () => {
+      if (latest) writeStaffData(staffFile, { refresh: false }).catch((error) => console.error(`Unable to update the website's staff data: ${error.message}`));
+    });
+  }
 }
 
 module.exports = { buildStaffData, buildWebsiteData, exportWebsiteData, startWebsiteExport };

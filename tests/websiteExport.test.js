@@ -48,7 +48,10 @@ describe("website export", () => {
       "data/inactivity.json",
       JSON.stringify({ alex: { id: "200", reason: "exams", expire: 99999999999 }, bea: { id: "300", expire: null }, old: { id: "1", expire: 5 } })
     );
-    fs.writeFileSync("data/blacklist.json", JSON.stringify([{ id: "x", uuid: "grief", username: "Griefer", discordId: null, reason: "griefing", addedBy: "100", addedAt: 9 }]));
+    fs.writeFileSync(
+      "data/blacklist.json",
+      JSON.stringify([{ id: "x", uuid: "grief", username: "Griefer", discordId: null, reason: "griefing", addedBy: "100", addedAt: 9 }])
+    );
 
     const discordMember = (username, roles) => ({ user: { username }, roles: { cache: new Collection(roles.map((id) => [id, {}])) } });
     const members = new Collection([
@@ -95,6 +98,7 @@ describe("website export", () => {
     expect(data.staff).toEqual(["100"]);
     expect(data.members).toEqual([
       {
+        uuid: "alex",
         name: "Alex",
         rank: "Elite",
         joined: 5,
@@ -107,8 +111,8 @@ describe("website export", () => {
     ]);
     // Bea isn't in the guild, and their notice never expires. The expired notice is gone.
     expect(data.inactivity).toEqual([
-      { name: "Alex", discord: { id: "200", name: "alex_discord" }, reason: "exams", expire: 99999999999, inGuild: true },
-      { name: "Bea", discord: { id: "300", name: null }, reason: null, expire: null, inGuild: false }
+      { uuid: "alex", name: "Alex", discord: { id: "200", name: "alex_discord" }, reason: "exams", expire: 99999999999, inGuild: true },
+      { uuid: "bea", name: "Bea", discord: { id: "300", name: null }, reason: null, expire: null, inGuild: false }
     ]);
     expect(data.blacklist).toEqual([{ name: "Griefer", discord: null, reason: "griefing", addedBy: { id: "100", name: "staff_discord" }, addedAt: 9 }]);
     expect(data.commands).toMatchObject({ since: expect.any(String), all: expect.any(Array) });

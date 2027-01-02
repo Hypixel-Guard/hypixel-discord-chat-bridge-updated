@@ -1,4 +1,7 @@
 const { describe, it, expect } = require("@jest/globals");
+
+jest.mock("../config.json", () => require("../config.example.json"), { virtual: true });
+
 const { isNoticeActive, isIndefinite, describeExpiry } = require("../src/contracts/inactivity.js");
 const { getModerationRows } = require("../src/contracts/gexpActivity.js");
 
