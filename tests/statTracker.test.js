@@ -68,6 +68,7 @@ describe("daily stats", () => {
     const saved = loadMemberStats();
     expect(saved.alex[today]).toMatchObject({ bedwars: 150, level: 312.45, networth: 1234568 });
     expect(saved.alex[today].skills).toBeGreaterThan(0);
+    expect(saved.alex[today].overflow).toBeGreaterThan(0);
     expect(saved.alex[today].catacombs % 1).toBeGreaterThan(0);
     // No SkyBlock profile isn't level 0, and a failed request isn't either.
     expect(saved.bea[today]).toEqual({ bedwars: 150 });

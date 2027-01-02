@@ -1,5 +1,5 @@
 // Saves every member's stats once a day, for the guild website.
-// - data/memberStats.json: { [uuid]: { [date]: { level, skills, catacombs, networth, bedwars } } }, for the graphs.
+// - data/memberStats.json: { [uuid]: { [date]: { level, skills, overflow, catacombs, networth, bedwars } } }, for the graphs.
 // - data/memberRankStats.json: { [uuid]: { skyblockDay, playerDay, stats } }, the latest value of everything the auto
 //   rank rules look at. The days say when each half was last saved.
 //
@@ -68,6 +68,7 @@ async function saveSkyblock(uuid, skyblock) {
     entry.catacombs = number(getDungeons(skyblock.profile)?.dungeons?.levelWithProgress ?? 0, 2);
     // These read as 0 when someone has their API off for them, which would also look like a drop.
     if (number(variables.skyblockSkillsAverageLevel) > 0) entry.skills = number(variables.skyblockSkillsAverageLevel, 2);
+    if (number(variables.skyblockSkillsOverflowAverageLevel) > 0) entry.overflow = number(variables.skyblockSkillsOverflowAverageLevel, 2);
     if (number(variables.skyblockNetworth) > 0) entry.networth = number(variables.skyblockNetworth);
   }
   saveHalf(uuid, "skyblockDay", entry, variables);
