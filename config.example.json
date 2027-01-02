@@ -129,6 +129,10 @@
     "port": 1439,
     "token": "WEBSOCKET_TOKEN"
   },
+  "website": {
+    "enabled": false,
+    "file": "data/website.json"
+  },
   "verification": {
     "enabled": false,
     "nickname": {

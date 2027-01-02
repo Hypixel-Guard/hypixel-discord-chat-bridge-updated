@@ -102,6 +102,7 @@ To copy a Discord ID, turn on Developer Mode in Discord's settings, then right-c
 | `discord.guildCapacityAlert` | Who to ping (users and roles) when the guild is full |
 | `imagePreview` | Image, GIF and emoji relay in both directions |
 | `verification` | Linking accounts, nicknames, roles (verified, unverified, guild member, guest for verified players outside the guild, veteran for those who used to be in it, and `custom` roles such as one per guild rank), auto role updates and inactivity notices (channel, maximum length) |
+| `website` | Writes the public data (GEXP, members and requirements) for the [guild website](https://github.com/Hypixel-Guard/hypixel-guard-website) to `file` every hour |
 | `statsChannels` | Channels renamed with live guild stats |
 | `specialUsers` | Per-user extras: fixed display names, the `!truenetworth` boost list, people blocked from pinging, and the starting `!` command blacklist |
 
