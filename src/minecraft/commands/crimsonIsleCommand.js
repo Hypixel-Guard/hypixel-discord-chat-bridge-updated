@@ -34,7 +34,7 @@ class CrimsonIsleCommand extends minecraftCommand {
 
       const crimsonData = getCrimsonIsle(profile);
       if (crimsonData == null) {
-        throw `${username} has never gone to Crimson Isle on ${profileData.profileData.cute_name}.`;
+        throw `${username} has never gone to Crimson Isle on ${profileData.cute_name}.`;
       }
 
       this.send(

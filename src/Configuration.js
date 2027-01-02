@@ -44,6 +44,14 @@ function migrateConfig(config) {
 
 migrateConfig(config);
 
+// Lists and these maps belong to whoever runs the bot, so the example only fills them in when they're missing entirely.
+// Merging them would put removed entries back (e.g. staff users) and add requirements to auto rank rules.
+const USER_OWNED_MAPS = ["customTime", "requirements"];
+
+function isMergeable(key, value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && !USER_OWNED_MAPS.includes(key);
+}
+
 function checkConfig(object, exampleObject) {
   for (const [key, value] of Object.entries(exampleObject)) {
     if (key === "messageFormat" && object[key] && object[key].length <= 2) {
@@ -55,7 +63,7 @@ function checkConfig(object, exampleObject) {
       Logger.configUpdateMessage(`${key}: ${JSON.stringify(value)}`);
     }
 
-    if (typeof value === "object") {
+    if (isMergeable(key, value)) {
       checkConfig(object[key], exampleObject[key]);
     }
   }
@@ -67,7 +75,7 @@ for (const [key, value] of Object.entries(exampleConfig)) {
     Logger.configUpdateMessage(`${key}: ${JSON.stringify(value)}`);
   }
 
-  if (typeof value === "object") {
+  if (isMergeable(key, value)) {
     checkConfig(config[key], exampleConfig[key]);
   }
 }

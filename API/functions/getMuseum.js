@@ -5,6 +5,8 @@ const { get } = require("axios");
 
 const cache = new Map();
 
+const forMember = (members, uuid) => ({ museum: members ? members[uuid] : null, museumData: members ?? null });
+
 /**
  *
  * @param {string} profileID
@@ -16,7 +18,7 @@ async function getMuseum(profileID, uuid) {
     const data = cache.get(profileID);
 
     if (data.last_save + 300000 > Date.now()) {
-      return data.data;
+      return forMember(data.members, uuid);
     }
   }
 
@@ -25,26 +27,10 @@ async function getMuseum(profileID, uuid) {
     throw "Request to Hypixel API failed. Please try again!";
   }
 
-  if (data.members === null || Object.keys(data.members).length === 0) {
-    // throw "Profile doesn't have a museum.";
-  }
+  // Cached for the whole profile, as co-op members share it but each have their own museum.
+  cache.set(profileID, { members: data.members, last_save: Date.now() });
 
-  if (data.members[uuid] === undefined) {
-    // throw "Player doesn't have a museum.";
-  }
-
-  cache.set(profileID, {
-    data: {
-      museum: data.members ? data.members[uuid] : null,
-      museumData: data.members ? data.members : null
-    },
-    last_save: Date.now()
-  });
-
-  return {
-    museum: data.members ? data.members[uuid] : null,
-    museumData: data.members ? data.members : null
-  };
+  return forMember(data.members, uuid);
 }
 
 module.exports = { getMuseum };

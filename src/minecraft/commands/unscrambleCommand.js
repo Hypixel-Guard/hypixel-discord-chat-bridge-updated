@@ -1,5 +1,6 @@
 const { getRandomWord, scrambleWord } = require("../constants/words.js");
 const minecraftCommand = require("../../contracts/minecraftCommand.js");
+const { readChatLine } = require("../../contracts/chatLine.js");
 const { formatError } = require("../../contracts/helperFunctions.js");
 
 /**
@@ -8,21 +9,6 @@ const { formatError } = require("../../contracts/helperFunctions.js");
  * @returns {string}
  */
 const getWord = (message) => message.split(" ").pop() ?? "";
-
-/**
- * Returns the username
- * @param {string} message
- * @returns {string | null}
- */
-const getUsername = (message) => {
-  const match = message.match(/^(?:(?:\[(?<rank>[^\]]+)\] )?(?:(?<username>\w+)(?: \[(?<guildRank>[^\]]+)\])?: )?)?(?<message>.+)$/);
-
-  if (!match?.groups) {
-    return null;
-  }
-
-  return match.groups.username;
-};
 
 const cooldowns = new Map();
 
@@ -75,7 +61,7 @@ class unscrambleCommand extends minecraftCommand {
        */
       const listener = (username, message) => {
         if (getWord(message) === answer) {
-          this.send(`${getUsername(message)} guessed it right! Time elapsed: ${(Date.now() - startTime).toLocaleString()}ms!`);
+          this.send(`${readChatLine(message).username} guessed it right! Time elapsed: ${(Date.now() - startTime).toLocaleString()}ms!`);
           bot.removeListener("chat", listener);
           answered = true;
           cooldowns.delete(this.name);

@@ -139,11 +139,13 @@ class MessageHandler {
     const hasMentions = /<@|<#|<:|<a:/.test(message);
     if (hasMentions) {
       // Replace <@486155512568741900> with @DuckySoLucky
-      const userMentionPattern = /<@(\d+)>/g;
+      // Discord sends the mentioned people along with the message, so members missing from the cache are still found there.
+      const userMentionPattern = /<@!?(\d+)>/g;
       const replaceUserMention = (match, mentionedUserId) => {
-        const mentionedUser = message.guild.members.cache.get(mentionedUserId);
+        const mentionedUser =
+          message.guild.members.cache.get(mentionedUserId) ?? message.mentions?.members?.get(mentionedUserId) ?? message.mentions?.users?.get(mentionedUserId);
 
-        return `@${mentionedUser.displayName}`;
+        return `@${mentionedUser?.displayName ?? "unknown-user"}`;
       };
       output = output.replace(userMentionPattern, replaceUserMention);
 
@@ -152,7 +154,7 @@ class MessageHandler {
       const replaceChannelMention = (match, mentionedChannelId) => {
         const mentionedChannel = message.guild.channels.cache.get(mentionedChannelId);
 
-        return `#${mentionedChannel.name}`;
+        return `#${mentionedChannel?.name ?? "unknown-channel"}`;
       };
       output = output.replace(channelMentionPattern, replaceChannelMention);
 
@@ -196,7 +198,7 @@ class MessageHandler {
     output = blockLinks(output);
 
     // Replace IP Adresses with [Content Redacted]
-    const IPAddressPattern = /(?:\d{1,3}\s*\s\s*){3}\d{1,3}/g;
+    const IPAddressPattern = /(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\.?\d)/g;
     output = output.replaceAll(IPAddressPattern, "[Content Redacted]");
 
     output = unemojify(output);

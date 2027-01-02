@@ -78,6 +78,12 @@ module.exports = {
         await interaction.followUp({ embeds: [eventEmbed] });
         break;
         
+      case "list": {
+        const eventList = Object.entries(config.minecraft.skyblockEventsNotifications.notifiers).map(([eventName, enabled]) => `${enabled ? "✅" : "❌"} ${eventName}`);
+        await interaction.followUp({ embeds: [new Embed().setTitle("📅 SkyBlock Events").setDescription(eventList.join("\n"))] });
+        break;
+      }
+
         case "status":
           const statusEmbed = new Embed()
             .setTitle("📅 Event Notifications Status")
