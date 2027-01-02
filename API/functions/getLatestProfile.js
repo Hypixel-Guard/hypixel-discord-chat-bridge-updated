@@ -1,5 +1,6 @@
 /* eslint-disable no-throw-literal */
 const { getUUID, getUsername } = require("../../src/contracts/API/mowojangAPI.js");
+const { passProfiles } = require("../../src/contracts/fetchedStats.js");
 const { formatUsername } = require("../../src/contracts/helperFunctions.js");
 const { getMuseum } = require("./getMuseum.js");
 const { getGarden } = require("./getGarden.js");
@@ -59,7 +60,7 @@ async function getLatestProfile(uuid, options = { museum: false, garden: false, 
     throw "Uh oh, this player is not in this Skyblock profile.";
   }
 
-  return withExtras({
+  const output = await withExtras({
     // The reply says which profile it's about when someone asked for one.
     username: `${formatUsername(username, profileData.game_mode)}${options?.profileName ? ` (${profileData.cute_name})` : ""}`,
     rawUsername: username,
@@ -69,6 +70,9 @@ async function getLatestProfile(uuid, options = { museum: false, garden: false, 
     profileData,
     uuid
   });
+  // After the extras, so the museum is cached by now if it was needed.
+  passProfiles(uuid, profiles);
+  return output;
 }
 
 /** All of a player's profiles, kept for 5 minutes. The museum and garden have their own caches. */
@@ -118,4 +122,4 @@ function pickProfile(profiles, uuid, username, { bestProfile, profileName } = {}
   return profileData;
 }
 
-module.exports = { getLatestProfile };
+module.exports = { getBestProfile, getLatestProfile };

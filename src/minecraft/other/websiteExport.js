@@ -6,13 +6,22 @@ const { loadInactivity, isNoticeActive } = require("../../contracts/inactivity.j
 const { checkGuildHistory, loadGuildHistory } = require("../../contracts/guildHistory.js");
 const { getCommandStats } = require("../../contracts/commandStats.js");
 const { calculateMemberActivity } = require("../../contracts/gexpActivity.js");
-const { loadMemberStats } = require("./statTracker.js");
+const { loadMemberStats, loadRankStats, setTrackedMembers } = require("./statTracker.js");
 const { startWebsiteRequests } = require("./websiteRequests.js");
 const { populateUsernames, refreshGexpHistory } = require("./gexpTracker.js");
 const { loadBlacklist, findBlacklisted } = require("../../contracts/guildBlacklist.js");
 const { loadLinked } = require("../../contracts/linkedAccounts.js");
 const { titleCaseCamel } = require("../../contracts/helperFunctions.js");
-const { formatAmount } = require("../../contracts/rankRules.js");
+const {
+  formatAmount,
+  formatPlayerAmount,
+  getFromRanks,
+  getPromotionRules,
+  getRequiredToHave,
+  getRequirementResults,
+  getTargetRank,
+  passesRequirements
+} = require("../../contracts/rankRules.js");
 const config = require("../../../config.json");
 const cron = require("node-cron");
 const path = require("path");
@@ -77,6 +86,30 @@ function getLinked() {
   }
 }
 
+/** How far a member is from the next rank, by the same rules as auto rank. Null when no rule goes up from theirs. */
+function getRankProgress(rank, saved, guildRanks) {
+  const rules = getPromotionRules().filter((rule) => getFromRanks(rule).includes(rank));
+  if (rules.length === 0) return null;
+
+  // Like auto rank, the first rule that passes counts when a rank has several.
+  const stats = saved?.stats ?? {};
+  const rule = rules.find((rule) => passesRequirements(stats, rule)) ?? rules[0];
+  const days = [saved?.skyblockDay, saved?.playerDay].filter(Boolean).sort();
+  return {
+    rank: getTargetRank(rule, guildRanks, rank),
+    passed: passesRequirements(stats, rule),
+    requiredToHave: getRequiredToHave(rule),
+    requirements: getRequirementResults(stats, rule).map(({ key, has, required, missing, passed }) => ({
+      name: titleCaseCamel(key),
+      has: missing ? null : formatPlayerAmount(has),
+      required: formatAmount(required),
+      progress: missing ? 0 : Math.min(Math.max(has / (required || 1), 0), 1),
+      passed
+    })),
+    checked: days[0] ?? null
+  };
+}
+
 /** @param {{ refresh?: boolean }} [options] - Without `refresh` it goes by the Discord members that are already loaded. */
 async function buildStaffData(guild, history, { refresh = true } = {}) {
   const server = client.guilds.cache.get(config.discord.bot.serverID);
@@ -98,6 +131,7 @@ async function buildStaffData(guild, history, { refresh = true } = {}) {
   const blacklist = loadBlacklist();
   const linked = getLinked();
   const stats = loadMemberStats();
+  const rankStats = loadRankStats();
   const commands = (days) => getCommandStats({ days }).ranking;
 
   return {
@@ -121,8 +155,9 @@ async function buildStaffData(guild, history, { refresh = true } = {}) {
         inactive: inactive.has(member.uuid),
         discord: discordUser(linked[member.uuid]),
         blacklisted: Boolean(findBlacklisted({ uuid: member.uuid, discordId: linked[member.uuid] }, blacklist)),
-        // Only shown to the member and staff.
-        stats: stats[member.uuid] ?? {}
+        // Only shown to the member and staff, except for the latest stats, which are on the leaderboards.
+        stats: stats[member.uuid] ?? {},
+        nextRank: getRankProgress(member.rank, rankStats[member.uuid], guild.ranks)
       };
     }),
     inactivity: inactivity.map(([uuid, entry]) => ({
@@ -168,6 +203,7 @@ async function exportWebsiteData({ file, staffFile } = config.website) {
   writeData(file, buildWebsiteData(guild, history), 0o644);
 
   latest = { guild, history };
+  setTrackedMembers(guild.members);
   if (!staffFile) return;
 
   checkGuildHistory(guild, (uuid) => history.members[uuid]?.username);

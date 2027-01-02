@@ -8,6 +8,15 @@ jest.mock(
   "../config.json",
   () => {
     const config = JSON.parse(JSON.stringify(require("../config.example.json")));
+    config.minecraft.guildAutoRank.rules = [
+      {
+        name: "Elite to Legend",
+        action: "promote",
+        fromRank: "Elite",
+        requiredToHave: 1,
+        requirements: { skyblockLevel: 250, skyblockNetworth: 5000000000, bedwarsStar: 10 }
+      }
+    ];
     config.minecraft.guildRequirements = { requiredToHave: 1, requirements: { skyblockLevel: 200, skyblockNetworth: 2000000000 } };
     return config;
   },
@@ -44,6 +53,7 @@ describe("website export", () => {
     process.chdir(folder);
     fs.mkdirSync("data");
     fs.writeFileSync("data/memberStats.json", JSON.stringify({ alex: { "2027-01-01": { level: 300 } } }));
+    fs.writeFileSync("data/memberRankStats.json", JSON.stringify({ alex: { skyblockDay: "2027-01-01", stats: { skyblockLevel: 200, skyblockNetworth: 4999900000 } } }));
     fs.writeFileSync("data/linked.json", JSON.stringify({ alex: "200" }));
     fs.writeFileSync(
       "data/inactivity.json",
@@ -108,7 +118,18 @@ describe("website export", () => {
         inactive: true,
         discord: { id: "200", name: "alex_discord" },
         blacklisted: false,
-        stats: { "2027-01-01": { level: 300 } }
+        stats: { "2027-01-01": { level: 300 } },
+        nextRank: {
+          rank: "Legend",
+          passed: false,
+          requiredToHave: 1,
+          requirements: [
+            { name: "Skyblock Level", has: "200", required: "250", progress: 0.8, passed: false },
+            { name: "Skyblock Networth", has: "4.99B", required: "5B", progress: expect.closeTo(0.9999, 3), passed: false },
+            { name: "Bedwars Star", has: null, required: "10", progress: 0, passed: false }
+          ],
+          checked: "2027-01-01"
+        }
       }
     ]);
     // Bea isn't in the guild, and their notice never expires. The expired notice is gone.
