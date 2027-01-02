@@ -6,6 +6,7 @@ const { loadInactivity, isNoticeActive } = require("../../contracts/inactivity.j
 const { checkGuildHistory, loadGuildHistory } = require("../../contracts/guildHistory.js");
 const { getCommandStats } = require("../../contracts/commandStats.js");
 const { calculateMemberActivity } = require("../../contracts/gexpActivity.js");
+const { loadMemberStats } = require("./statTracker.js");
 const { startWebsiteRequests } = require("./websiteRequests.js");
 const { populateUsernames, refreshGexpHistory } = require("./gexpTracker.js");
 const { loadBlacklist, findBlacklisted } = require("../../contracts/guildBlacklist.js");
@@ -96,6 +97,7 @@ async function buildStaffData(guild, history, { refresh = true } = {}) {
   const inGuild = new Set(guild.members.map(({ uuid }) => uuid));
   const blacklist = loadBlacklist();
   const linked = getLinked();
+  const stats = loadMemberStats();
   const commands = (days) => getCommandStats({ days }).ranking;
 
   return {
@@ -118,7 +120,9 @@ async function buildStaffData(guild, history, { refresh = true } = {}) {
         status: activity.recordedDays < 7 ? "incomplete" : activity.total < required ? "below" : "met",
         inactive: inactive.has(member.uuid),
         discord: discordUser(linked[member.uuid]),
-        blacklisted: Boolean(findBlacklisted({ uuid: member.uuid, discordId: linked[member.uuid] }, blacklist))
+        blacklisted: Boolean(findBlacklisted({ uuid: member.uuid, discordId: linked[member.uuid] }, blacklist)),
+        // Only shown to the member and staff.
+        stats: stats[member.uuid] ?? {}
       };
     }),
     inactivity: inactivity.map(([uuid, entry]) => ({
