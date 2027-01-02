@@ -138,9 +138,29 @@ function endInactivity(uuid) {
   return true;
 }
 
+/**
+ * Ends someone's own notice and tells staff that they're back.
+ * @param {{ discordId: string, uuid: string }} request
+ */
+async function endOwnInactivity({ discordId, uuid }) {
+  if (!uuid || loadLinked()[uuid] !== discordId) throw new HypixelDiscordChatBridgeError("You are not linked to a Minecraft account.");
+
+  const active = isNoticeActive(loadInactivity()[uuid]);
+  if (!endInactivity(uuid) || !active) throw new HypixelDiscordChatBridgeError("You don't have an active inactivity notice.");
+
+  const username = await getUsername(uuid).catch(() => "Unknown");
+  const embed = new Embed().setTitle("Inactivity Ended").setDescription(`<@${discordId}> (${username}) ended their inactivity notice early.`).setFooter(FOOTER);
+  // It has ended either way, so a message that can't be sent doesn't matter to them.
+  await client.channels.cache
+    .get(config.verification.inactivity.channel)
+    ?.send({ embeds: [embed], allowedMentions: { parse: [] } })
+    .catch((error) => console.error(error));
+}
+
 module.exports = {
   addInactivityByStaff,
   endInactivity,
+  endOwnInactivity,
   submitInactivity,
   loadInactivity,
   saveInactivity,

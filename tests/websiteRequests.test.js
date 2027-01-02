@@ -107,6 +107,35 @@ describe("requests from the website", () => {
     expect((await post({ discordId: "200", days: 1, reason: "" })).error).toMatch(/turned off/);
   });
 
+  it("lets someone end their own notice early, and tells staff", async () => {
+    const end = (data) => post({ discordId: "200", uuid: "alt", ...data }, "/inactivity/end");
+    expect((await end()).error).toMatch(/don't have an active/);
+
+    await post({ discordId: "200", uuid: "alt", days: 3, reason: "exams" }, "/inactivity");
+    expect((await end({ discordId: "100" })).error).toMatch(/not linked/);
+    expect((await end({ uuid: undefined })).error).toMatch(/not linked/);
+    expect(saved().alt).toBeDefined();
+
+    send.mockClear();
+    send.mockRejectedValueOnce(new Error("no permission"));
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    expect(await end()).toEqual({ status: 200, done: true });
+    expect(saved()).toEqual({});
+    expect(send.mock.calls[0][0].embeds[0].data.description).toBe("<@200> (Alex) ended their inactivity notice early.");
+  });
+
+  it("stops someone who keeps adding and ending notices", async () => {
+    // The limit is kept per person, and the other tests use 200.
+    fs.writeFileSync("data/linked.json", JSON.stringify({ alt: "555" }));
+    const who = { discordId: "555", uuid: "alt" };
+    const statuses = [];
+    for (let time = 0; time < 4; time++) {
+      statuses.push((await post({ ...who, days: 1, reason: "" }, "/inactivity")).status);
+      statuses.push((await post(who, "/inactivity/end")).status);
+    }
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 200, 400, 400]);
+  });
+
   describe("from staff", () => {
     const staff = (action, data) => post({ discordId: "100", ...data }, `/staff/${action}`);
     const logged = () => log.mock.calls.map(([{ embeds }]) => embeds[0].data.description);

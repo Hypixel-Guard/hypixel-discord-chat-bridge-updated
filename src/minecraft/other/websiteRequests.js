@@ -4,7 +4,7 @@
 
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
 const { addToGuildBlacklist, findBlacklisted, getBlacklistEntry, removeFromGuildBlacklist, setBlacklistReason } = require("../../contracts/guildBlacklist.js");
-const { addInactivityByStaff, endInactivity, submitInactivity } = require("../../contracts/inactivity.js");
+const { addInactivityByStaff, endInactivity, endOwnInactivity, submitInactivity } = require("../../contracts/inactivity.js");
 const { getUUID, getUsername } = require("../../contracts/API/mowojangAPI.js");
 const { logStaffAction } = require("../../contracts/staffCommandLog.js");
 const { loadLinked } = require("../../contracts/linkedAccounts.js");
@@ -15,6 +15,9 @@ const fs = require("fs");
 
 const MAX_BODY = 4096;
 const MAX_REASON = 200;
+// Every change is posted for staff, so adding and ending notices over and over would flood their channel.
+const MAX_OWN_CHANGES = 6;
+const HOUR_MS = 60 * 60 * 1000;
 
 async function readJson(request) {
   let body = "";
@@ -45,11 +48,32 @@ function checkDays(days) {
   return days * 86400;
 }
 
+const ownChanges = new Map();
+
+/** Refuses someone who changed their own notice too often in the last hour. Only changes that worked count. */
+async function limitOwnChanges(discordId, change) {
+  const recent = (ownChanges.get(discordId) ?? []).filter((time) => Date.now() - time < HOUR_MS);
+  if (recent.length >= MAX_OWN_CHANGES) refuse("You changed your notice a lot in the last hour. Please try again later.");
+
+  const reply = await change();
+  ownChanges.set(discordId, [...recent, Date.now()]);
+  return reply;
+}
+
 async function addOwnInactivity({ discordId, uuid, days, reason }) {
   const { entry, alreadyActive } = await submitInactivity({ discordId, uuid, seconds: checkDays(days), reason: checkReason(reason) });
   if (alreadyActive) refuse("You already have an active inactivity notice.");
   return { reason: entry.reason, expire: entry.expire };
 }
+
+// What members can do for themselves, from My page.
+const OWN_ACTIONS = {
+  "/inactivity": addOwnInactivity,
+  "/inactivity/end": async ({ discordId, uuid }) => {
+    await endOwnInactivity({ discordId, uuid });
+    return { done: true };
+  }
+};
 
 async function resolvePlayer(typed) {
   if (typeof typed !== "string" || !/^\w{1,16}$/.test(typed.trim())) refuse("That isn't a valid Minecraft username.");
@@ -132,10 +156,10 @@ function startWebsiteRequests(file, onChange) {
     const send = (status, data) => response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(data));
     try {
       const isStaffAction = Object.hasOwn(STAFF_ACTIONS, request.url);
-      if (request.method !== "POST" || (!isStaffAction && request.url !== "/inactivity")) return send(404, { error: "Unknown request." });
+      if (request.method !== "POST" || (!isStaffAction && !Object.hasOwn(OWN_ACTIONS, request.url))) return send(404, { error: "Unknown request." });
 
       const data = await readJson(request);
-      const reply = isStaffAction ? await runStaffAction(request.url, data) : await addOwnInactivity(data);
+      const reply = isStaffAction ? await runStaffAction(request.url, data) : await limitOwnChanges(data.discordId, () => OWN_ACTIONS[request.url](data));
       // First, so the website already shows it when it loads its data again.
       await onChange();
       send(200, reply);
