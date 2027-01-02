@@ -34,7 +34,7 @@ class StateHandler extends eventHandler {
 
   onEnd(reason) {
     clearTimeout(this.stableTimer);
-    if (reason && reason === "restart") {
+    if (this.stopped || reason === "restart") {
       return;
     }
 
@@ -42,7 +42,14 @@ class StateHandler extends eventHandler {
     this.failedAttempts++;
     console.warn(`Minecraft bot has disconnected! Attempting reconnect in ${loginDelay / 1000} seconds`);
 
-    setTimeout(() => this.minecraft.connect(), loginDelay);
+    this.reconnectTimer = setTimeout(() => this.minecraft.connect(), loginDelay);
+  }
+
+  /** Cancels a reconnect that is still waiting, as /restart connects by itself. */
+  stop() {
+    this.stopped = true;
+    clearTimeout(this.stableTimer);
+    clearTimeout(this.reconnectTimer);
   }
 
   onKicked(reason) {

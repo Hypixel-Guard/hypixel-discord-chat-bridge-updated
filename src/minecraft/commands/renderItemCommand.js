@@ -58,7 +58,7 @@ class RenderCommand extends minecraftCommand {
 
       const inventoryData = (await decodeData(Buffer.from(profile.inventory?.inv_contents?.data, "base64"))).i;
       const item = inventoryData[itemNumber - 1];
-      if (item === undefined) {
+      if (item?.tag?.display?.Name === undefined || item.tag.display.Lore === undefined) {
         return this.send(`Player does not have an item at slot ${itemNumber}.`);
       }
 

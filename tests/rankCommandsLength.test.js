@@ -292,15 +292,17 @@ describe("a rule that is too long for one line", () => {
     expect(discord).toEqual([rankCheckReply(LONGEST_NAMES[0])]);
   });
 
-  // Makes sure the checks above notice a bad split.
-  it.each([
-    ["lines that are too long", { maxLength: 300 }, /characters: /],
-    ["breaks inside a requirement", { separator: " " }, /add up|is there 0 times/]
-  ])("would notice %s", async (_, options, problem) => {
-    const setUp = (command) => (command.sendLong = (text) => minecraftCommand.prototype.sendLong.call(command, text, options));
+  // These two make sure the checks above notice a bad split.
+  it("would notice lines that are too long", () => {
+    const line = "x".repeat(CHAT_LIMIT);
+    expect(splitProblems({ sent: [`/gc ${line}`], lines: [line] }, line, []).join("\n")).toMatch(/characters: /);
+  });
+
+  it("would notice breaks inside a requirement", async () => {
+    const setUp = (command) => (command.sendLong = (text) => minecraftCommand.prototype.sendLong.call(command, text, { separator: " " }));
     const result = await run(RankCheckCommand, `!rankcheck ${LONGEST_NAMES[0]}`, { setUp });
 
-    expect(splitProblems(result, rankCheckReply(LONGEST_NAMES[0]), progress).join("\n")).toMatch(problem);
+    expect(splitProblems(result, rankCheckReply(LONGEST_NAMES[0]), progress).join("\n")).toMatch(/add up|is there 0 times/);
   });
 });
 
@@ -318,7 +320,7 @@ describe("known limits of send()", () => {
     expect(retries.map((line) => line.slice(4, -27))).toEqual(sent.filter((line) => !hasId(line)).map((line) => line.slice(4)));
   });
 
-  it.failing("counts the /gc prefix when it splits a very long error", async () => {
+  it("counts the /gc prefix when it splits a very long error", async () => {
     mockProfileError = `Request failed: ${"x".repeat(300)}`;
     const { sent } = await run(RankCheckCommand, "!rankcheck");
 

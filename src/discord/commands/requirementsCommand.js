@@ -61,7 +61,11 @@ module.exports = {
   execute: async (interaction) => {
     const username = interaction.options.getString("username") ?? interaction.member?.nickname ?? null;
     if (username === null) throw new HypixelDiscordChatBridgeError("Please input a username");
-    const data = await checkRequirements(await getUUID(username));
+    const uuid = await getUUID(username).catch((error) => {
+      // Strings are messages meant for the user, such as "Invalid username.", not faults the staff should be pinged for.
+      throw typeof error === "string" ? new HypixelDiscordChatBridgeError(error) : error;
+    });
+    const data = await checkRequirements(uuid);
     const embed = generateEmbed(data);
     await interaction.followUp({ embeds: [embed] });
   }

@@ -132,7 +132,7 @@ Run `/help` in Discord for the full list with options, or `/credits` to see who 
 |---|---|
 | `/gexp` | GEXP report for a day, week, two weeks or month |
 | `/gexp-report` | Preview the weekly GEXP report, or post it now with `post:True` |
-| `/gexpcheck` | Members under a set amount of weekly GEXP. Filter by rank, verification, inactivity or blacklist, then create a list of kick commands and optionally run them. |
+| `/gexpcheck` | Members under a set amount of weekly GEXP. Members on an inactivity notice are left out unless you pick that filter. Filter by rank, verification, inactivity or blacklist, then create a list of kick commands and optionally run them. |
 | `/autorank` | Check every member against the auto-rank rules. Shows a preview by default; `apply:True` promotes and demotes for real. |
 | `/demotion-blacklist add/remove/list` | Players auto rank will never demote (they can still be promoted) |
 | `/manage-inactivity add/remove/list` | Manage inactivity notices. Leave `time` empty for no end date. |

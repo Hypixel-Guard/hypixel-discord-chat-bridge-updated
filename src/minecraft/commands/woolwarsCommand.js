@@ -28,19 +28,20 @@ class WoolwarsCommand extends minecraftCommand {
       player = this.getArgs(message)[0] || player;
 
       const hypixelPlayer = await hypixel.getPlayer(player);
-      if (hypixelPlayer.stats?.woolwars === undefined) {
+      if (!hypixelPlayer.stats?.woolgames) {
         return this.send(`${player} has never played WoolWars.`);
       }
 
-      const { level } = hypixelPlayer.stats.woolwars;
-      const { roundWins, gamesPlayed, woolsPlaced, blocksBroken, KDRatio } = hypixelPlayer.stats.woolwars.stats.overall;
+      // WoolWars is part of Wool Games now, and shares its level with the other Wool Games.
+      const { level, woolWars } = hypixelPlayer.stats.woolgames;
+      const { wins, gamesPlayed, woolsPlaced, blocksBroken, KDRatio, placeBreakRatio } = woolWars;
+      const WLRatio = (wins / Math.max(gamesPlayed - wins, 1)).toFixed(2);
+      const woolsPerGame = (woolsPlaced / Math.max(gamesPlayed, 1)).toFixed(2);
 
       this.send(
-        `[${Math.floor(level)}✫] ${player}: W: ${formatNumber(roundWins)} | WLR: ${(roundWins / gamesPlayed).toFixed(
-          2
-        )} | KDR: ${KDRatio} | BB: ${formatNumber(blocksBroken)} | WP: ${formatNumber(
-          woolsPlaced
-        )} | WPP: ${formatNumber(woolsPlaced / gamesPlayed)} | WPG: ${(woolsPlaced / blocksBroken).toFixed(2)}`
+        `[${level}✫] ${hypixelPlayer.nickname}: W: ${formatNumber(wins)} | WLR: ${WLRatio} | KDR: ${KDRatio} | Blocks Broken: ${formatNumber(
+          blocksBroken
+        )} | Wool Placed: ${formatNumber(woolsPlaced)} (${woolsPerGame} per game) | Place/Break: ${placeBreakRatio}`
       );
     } catch (error) {
       this.send(formatError(error));

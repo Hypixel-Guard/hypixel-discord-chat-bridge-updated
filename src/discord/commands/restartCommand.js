@@ -9,17 +9,11 @@ module.exports = {
   execute: async (interaction) => {
     const restartEmbed = new Embed().setTitle("Restarting...").setDescription("The bot is restarting. This might take few seconds.");
 
-    interaction.followUp({ embeds: [restartEmbed] });
+    await interaction.followUp({ embeds: [restartEmbed] });
 
-    await bot.end("restart");
-    await client.destroy();
+    await app.restart();
 
-    app.register().then(() => {
-      app.connect();
-    });
-
-    const successfulRestartEmbed = new Embed().setTitle("Success").setDescription("The bot has been restarted successfully.");
-
-    interaction.followUp({ embeds: [successfulRestartEmbed] });
+    const successfulRestartEmbed = new Embed().setTitle("Success").setDescription("The bot has restarted and is reconnecting to Discord and Hypixel.");
+    await interaction.followUp({ embeds: [successfulRestartEmbed] });
   }
 };

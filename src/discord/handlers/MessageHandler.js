@@ -69,12 +69,12 @@ class MessageHandler {
           return;
         }
 
-        for (const part of messageParts) {
+        for (const [index, part] of messageParts.entries()) {
           messageData.message = part;
           this.discord.broadcastMessage(messageData);
           await new Promise((resolve) => setTimeout(resolve, 1000));
 
-          if (messageParts.indexOf(part) >= 3) {
+          if (index === 3 && messageParts.length > 4) {
             messageData.message = "Message too long. Truncated.";
             this.discord.broadcastMessage(messageData);
             return;

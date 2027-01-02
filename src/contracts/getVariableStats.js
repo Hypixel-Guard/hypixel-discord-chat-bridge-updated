@@ -11,6 +11,7 @@ const { getEssence } = require("../../API/stats/essence.js");
 const { getSlayer } = require("../../API/stats/slayer.js");
 const { getSkills } = require("../../API/stats/skills.js");
 const { getJacob } = require("../../API/stats/jacob.js");
+const { isSkyblockApiError } = require("./rankRules.js");
 
 /**
  * Get a Networth Calculator
@@ -48,7 +49,14 @@ async function getPlayerVariableStats(uuid, hypixelGuild = null, player = null, 
   if (!skyblock) {
     fetches.push(
       getLatestProfile(uuid, { museum: true, bestProfile: true })
-        .catch(() => ({ profile: null, profileData: null }))
+        .catch((error) => {
+          // No SkyBlock profile really is 0 of everything, but a failed request isn't.
+          if (isSkyblockApiError(error)) {
+            console.error(error);
+            throw new HypixelDiscordChatBridgeError("Hypixel's API isn't returning this player's SkyBlock stats right now. Please try again in a few minutes.");
+          }
+          return { profile: null, profileData: null };
+        })
         // @ts-ignore
         .then((s) => (skyblock = s))
     );
@@ -96,7 +104,7 @@ async function getPlayerVariableStats(uuid, hypixelGuild = null, player = null, 
     guildName: hypixelGuild.name,
 
     bedwarsStar: player?.stats?.bedwars?.level ?? 0,
-    bedwarsTokens: player?.stats?.bedwars?.coins ?? 0,
+    bedwarsTokens: player?.stats?.bedwars?.tokens ?? 0,
     bedwarsKills: player?.stats?.bedwars?.kills ?? 0,
     bedwarsDeaths: player?.stats?.bedwars?.deaths ?? 0,
     bedwarsKDRatio: player?.stats?.bedwars?.KDRatio ?? 0,
@@ -192,9 +200,9 @@ async function getPlayerVariableStats(uuid, hypixelGuild = null, player = null, 
     skywarsWins: player?.stats?.skywars?.wins ?? 0,
     skywarsLosses: player?.stats?.skywars?.losses ?? 0,
     skywarsWLRatio: player?.stats?.skywars?.WLRatio ?? 0,
-    skywarsPlayedGames: player?.stats?.skywars?.playedGames ?? 0,
+    skywarsPlayedGames: player?.stats?.skywars?.gamesPlayed ?? 0,
 
-    duelsDivision: player?.stats?.duels?.division ?? "Unknown",
+    duelsDivision: player?.stats?.duels?.title ?? "Unknown",
     duelsKills: player?.stats?.duels?.kills ?? 0,
     duelsDeaths: player?.stats?.duels?.deaths ?? 0,
     duelsKDRatio: player?.stats?.duels?.KDRatio ?? 0,

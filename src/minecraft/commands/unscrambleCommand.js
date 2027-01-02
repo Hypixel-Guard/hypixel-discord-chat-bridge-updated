@@ -65,6 +65,8 @@ class unscrambleCommand extends minecraftCommand {
           bot.removeListener("chat", listener);
           answered = true;
           cooldowns.delete(this.name);
+          // Otherwise it would end the cooldown of the next game.
+          clearTimeout(timeUp);
         }
       };
 
@@ -72,7 +74,7 @@ class unscrambleCommand extends minecraftCommand {
       this.send(`Unscramble the following word: "${scrambledWord}"`);
       const startTime = Date.now();
 
-      setTimeout(() => {
+      const timeUp = setTimeout(() => {
         bot.removeListener("chat", listener);
         cooldowns.delete(this.name);
 

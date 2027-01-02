@@ -33,11 +33,11 @@ class MurderMysteryCommand extends minecraftCommand {
       }
 
       if (hypixelPlayer?.stats?.murdermystery === undefined) {
-        return this.send(`${player} has no BedWars Stats.`);
+        return this.send(`${player} has no Murder Mystery stats.`);
       }
       const { wins, kills, deaths, playedGames } = hypixelPlayer.stats.murdermystery;
-      const wlr = (wins / playedGames).toFixed(2);
-      const kdr = (kills / deaths).toFixed(2);
+      const wlr = (wins / Math.max(playedGames - wins, 1)).toFixed(2);
+      const kdr = (kills / Math.max(deaths, 1)).toFixed(2);
 
       this.send(`${hypixelPlayer.nickname}'s Murder Mystery Wins: ${formatNumber(wins)} | WLR: ${wlr} | Kills: ${formatNumber(kills)} | KDR: ${kdr}`);
     } catch (error) {

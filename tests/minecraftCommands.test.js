@@ -14,7 +14,7 @@ let mockProfile = {};
 jest.mock("../API/functions/getLatestProfile.js", () => ({
   getLatestProfile: async (username) => ({ username, profile: mockProfile, profileData: {} })
 }));
-jest.mock("../src/contracts/commandBlacklist.js", () => ({ isPlayerBlacklisted: async () => false }));
+jest.mock("../src/contracts/commandBlacklist.js", () => ({ isBlacklisted: () => false, isPlayerBlacklisted: async () => false }));
 jest.mock("../src/contracts/commandStats.js", () => ({ recordCommandUse() {} }));
 
 const { Collection } = require("discord.js");

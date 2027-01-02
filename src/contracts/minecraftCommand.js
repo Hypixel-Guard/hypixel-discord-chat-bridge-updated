@@ -4,6 +4,9 @@ const { cleanText } = require("./filter.js");
 const { suppressRepeatNotice } = require("./repeatNotice.js");
 const config = require("../../config.json");
 
+// Minecraft allows 256 characters in chat, and "/gc " counts towards that.
+const MAX_MESSAGE_LENGTH = 256 - "/gc ".length;
+
 /**
  * Splits a message into chunks of at most `maxLength` characters, only ever breaking on
  * `separator` so no entry gets cut in half. Falls back to breaking on spaces when a single
@@ -97,8 +100,8 @@ class minecraftCommand {
     const startTime = Date.now();
     const maxExecutionTime = 10000;
 
-    if (message.length > 256) {
-      const messages = splitMessage(message, 256);
+    if (message.length > MAX_MESSAGE_LENGTH) {
+      const messages = splitMessage(message, MAX_MESSAGE_LENGTH);
       for (const [index, msg] of messages.entries()) {
         await delay(1000);
         await this.send(msg, maxRetries, isErrorMessage, relayAs === undefined || index === 0 ? relayAs : null);
@@ -185,7 +188,7 @@ class minecraftCommand {
           if (error.message === "duplicate-message") {
             await delay(100);
             const randomId = generateID(config.minecraft.bot.messageRepeatBypassLength);
-            const maxLength = 256 - randomId.length - 3; // -3 for space
+            const maxLength = MAX_MESSAGE_LENGTH - randomId.length - 3; // -3 for space
             message = `${baseMessage.substring(0, maxLength)} - ${randomId}`;
             continue;
           }

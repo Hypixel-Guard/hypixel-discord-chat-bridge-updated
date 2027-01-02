@@ -31,7 +31,7 @@ class GuildExperienceCommand extends minecraftCommand {
       const [uuid, guild] = await Promise.all([getUUID(player), hypixel.getGuild("player", player, { noCaching: false })]);
 
       /** @type {import('hypixel-api-reborn').Guild['members']} */
-      const guildMembers = guild.members;
+      const guildMembers = guild?.members ?? [];
 
       const member = guildMembers.find((member) => member.uuid == uuid);
 

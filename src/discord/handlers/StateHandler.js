@@ -33,7 +33,8 @@ class StateHandler {
     };
 
     updateActivity();
-    setInterval(updateActivity, 60000);
+    clearInterval(this.activityTimer);
+    this.activityTimer = setInterval(updateActivity, 60000);
 
     global.guild = await client.guilds.fetch(config.discord.bot.serverID);
     console.discord(`Guild ready, successfully fetched ${guild.name}`);
@@ -56,6 +57,10 @@ class StateHandler {
         }
       ]
     });
+  }
+
+  stop() {
+    clearInterval(this.activityTimer);
   }
 
   async onClose() {

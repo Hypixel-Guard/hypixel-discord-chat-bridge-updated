@@ -2,6 +2,7 @@
 const customLevels = { discord: 0, minecraft: 1, web: 2, warn: 3, error: 4, broadcast: 5, max: 6 };
 const { createLogger, format, transports } = require("winston");
 const config = require("../config.json");
+const { inspect } = require("util");
 const chalk = require("chalk");
 const discordTransport = new transports.File({ level: "discord", filename: "./logs/discord.log" });
 const minecraftTransport = new transports.File({ level: "minecraft", filename: "./logs/minecraft.log" });
@@ -115,8 +116,16 @@ function warnMessage(message) {
   return console.log(chalk.bgYellow.black(`[${getCurrentTime()}] Warning >`) + " " + chalk.yellow(message));
 }
 
-function errorMessage(error) {
-  const errorString = `${error.toString()}${error.stack?.replace(error.toString(), "") ?? ""}`;
+function describeError(error) {
+  if (error instanceof Error) {
+    return `${error.toString()}${error.stack?.replace(error.toString(), "") ?? ""}`;
+  }
+
+  return typeof error === "string" ? error : inspect(error);
+}
+
+function errorMessage(...errors) {
+  const errorString = errors.map(describeError).join(" ");
   if (config.other.logToFiles) {
     errorLogger.log("error", errorString);
   }

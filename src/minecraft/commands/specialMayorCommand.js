@@ -18,38 +18,10 @@ const yearMs = yearLength * monthMs;
 
 const yearZero = 1560275700000;
 
-const currentSkyblockYear = timeToSkyblockYear(Date.now());
+const SPECIAL_MAYORS = { 0: "Scorpius", 8: "Derpy", 16: "Jerry" };
 
-var yearsUntilSpecial = 0;
-var diffSkyblockYear = currentSkyblockYear;
-var specialMayor = "";
-
-/**
- * Returns the current Skyblock year
- * @param {number} time
- * @returns {number}
- */
 function timeToSkyblockYear(time) {
   return Math.floor((time - yearZero) / yearMs) + 1;
-}
-
-/**
- * Returns the special mayor for the given year
- * @param {number} skyblockYear
- * @returns {string}
- */
-function getSpecialMayor(skyblockYear) {
-  if (diffSkyblockYear % 24 == 8) {
-    specialMayor = "Derpy";
-  } else if (diffSkyblockYear % 24 == 16) {
-    specialMayor = "Jerry";
-  } else if (diffSkyblockYear % 24 == 0) {
-    specialMayor = "Scorpius";
-  } else {
-    specialMayor = "Error!";
-  }
-
-  return specialMayor;
 }
 
 class SpecialMayorCommand extends minecraftCommand {
@@ -65,16 +37,14 @@ class SpecialMayorCommand extends minecraftCommand {
 
   async onCommand() {
     try {
-      if (currentSkyblockYear % 8 == 0) {
-        specialMayor = getSpecialMayor(currentSkyblockYear);
+      // Worked out on every use, as a SkyBlock year is only about 5 days long.
+      const year = timeToSkyblockYear(Date.now());
+      const yearsUntilSpecial = (8 - (year % 8)) % 8;
+      const specialMayor = SPECIAL_MAYORS[(year + yearsUntilSpecial) % 24];
+
+      if (yearsUntilSpecial === 0) {
         this.send(`Special Mayor this year! It is speculated to be ${specialMayor}.`);
       } else {
-        while (diffSkyblockYear % 8 != 0) {
-          yearsUntilSpecial += 1;
-          diffSkyblockYear += 1;
-          specialMayor = getSpecialMayor(diffSkyblockYear);
-        }
-
         this.send(`Not Special Mayor, ${yearsUntilSpecial} years until the next one! It is speculated to be ${specialMayor}.`);
       }
     } catch (error) {

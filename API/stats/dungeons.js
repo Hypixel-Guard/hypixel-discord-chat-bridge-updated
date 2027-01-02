@@ -15,11 +15,11 @@ function getDungeons(profile) {
     const playerClasses = dungeons?.player_classes ?? {};
     const experience = dungeons?.dungeon_types?.catacombs?.experience ?? 0;
     const classes = {
-      healer: getLevelByXp(playerClasses.healer.experience, { type: "dungeoneering" }),
-      mage: getLevelByXp(playerClasses.mage.experience, { type: "dungeoneering" }),
-      berserk: getLevelByXp(playerClasses.berserk.experience, { type: "dungeoneering" }),
-      archer: getLevelByXp(playerClasses.archer.experience, { type: "dungeoneering" }),
-      tank: getLevelByXp(playerClasses.tank.experience, { type: "dungeoneering" })
+      healer: getLevelByXp(playerClasses.healer?.experience, { type: "dungeoneering" }),
+      mage: getLevelByXp(playerClasses.mage?.experience, { type: "dungeoneering" }),
+      berserk: getLevelByXp(playerClasses.berserk?.experience, { type: "dungeoneering" }),
+      archer: getLevelByXp(playerClasses.archer?.experience, { type: "dungeoneering" }),
+      tank: getLevelByXp(playerClasses.tank?.experience, { type: "dungeoneering" })
     };
 
     return {
