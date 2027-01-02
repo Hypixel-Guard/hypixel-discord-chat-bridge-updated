@@ -131,7 +131,8 @@
   },
   "website": {
     "enabled": false,
-    "file": "data/website.json"
+    "file": "data/website.json",
+    "staffFile": ""
   },
   "verification": {
     "enabled": false,
