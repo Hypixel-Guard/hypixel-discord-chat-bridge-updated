@@ -1,18 +1,7 @@
 // Runs the weekly guild competitions: looks up who takes part, changes to a new one every Monday at midnight Eastern, and
 // posts the results on Discord. What it knows is saved after every member, so it goes on where it stopped after a restart.
 
-const {
-  STATS,
-  changeWeek,
-  getNextStart,
-  getSponsors,
-  isPickDue,
-  loadCompetition,
-  offerPick,
-  measure,
-  pickStat,
-  updateCompetition
-} = require("../../contracts/competition.js");
+const { STATS, changeWeek, getNextStart, getSponsors, loadCompetition, measure, pickStat, updateCompetition } = require("../../contracts/competition.js");
 const { getLatestProfile } = require("../../../API/functions/getLatestProfile.js");
 const hypixelRebornAPI = require("../../contracts/API/HypixelRebornAPI.js");
 const { isSkyblockApiError } = require("../../contracts/rankRules.js");
@@ -100,14 +89,11 @@ async function startNextWeek(pause = CHANGE_PAUSE_MS) {
     for (const members of [data.entrants, data.current?.members ?? {}]) {
       for (const uuid of Object.keys(members)) if (!inGuild.has(uuid)) delete members[uuid];
     }
-    data.next ??= { stat: data.offer?.choice ?? pickStat(data), start: Date.now(), end: getNextStart(), members: {}, checked: [] };
+    data.next ??= { stat: pickStat(data), start: Date.now(), end: getNextStart(), members: {}, checked: [] };
   });
 
-  // Also true for other accounts of whoever chose the stat.
   const addMember = (data, uuid) => {
-    const { username, discordId } = data.entrants[uuid];
-    const picker = Boolean(data.offer?.choice) && data.offer.discordId === discordId;
-    data.next.members[uuid] = { username, profileId: null, level: null, start: null, latest: null, ...(picker && { picker }) };
+    data.next.members[uuid] = { username: data.entrants[uuid].username, profileId: null, level: null, start: null, latest: null };
   };
   const checkMember = (data, uuid, profiles) => {
     const member = data.current?.members[uuid];
@@ -178,27 +164,6 @@ async function announce({ result, started }) {
   if (embeds.length > 0) await post({ embeds });
 }
 
-/** Everyone hears the options and the choice at the same time as the donor. Only the donor is pinged. */
-async function announceOffer({ discordId, username, options, choice }) {
-  const { startsAt } = loadCompetition();
-  const embed = new Embed();
-  if (choice) {
-    embed
-      .setTitle(`Next competition: ${STATS[choice].name}`)
-      .setDescription(
-        `Chosen by **${escape(username)}**, our top donor, who can't win prizes in it. It starts <t:${Math.floor(startsAt / 1000)}:F>.\n\nWant to take part? ${getLink()}`
-      );
-    return post({ embeds: [embed] });
-  }
-  embed
-    .setTitle("The top donor chooses the next competition")
-    .setDescription(
-      `**${escape(username)}** gave the most this week, and can choose between ${options.map((stat) => `**${STATS[stat].name}**`).join(", ")} until <t:${Math.floor(startsAt / 1000)}:F>.\n\n` +
-        `Whoever chooses can't win prizes that week. Without a choice it's random, and they can win as usual. ${getLink()}`
-    );
-  return post({ content: `<@${discordId}>`, embeds: [embed], allowedMentions: { users: [discordId] } });
-}
-
 async function post(message) {
   const id = config.website.competitions.channel || config.discord.channels.guildChatChannel;
   const channel = client.channels.cache.get(id);
@@ -239,12 +204,6 @@ async function updateSponsorRole() {
   }
 }
 
-async function offerNextPick() {
-  const inGuild = await getGuildMembers();
-  const offer = updateCompetition((data) => offerPick(data, inGuild));
-  if (offer) await announceOffer(offer).catch((error) => console.error(`Unable to post about the competition: ${error?.message ?? error}`));
-}
-
 let running = false;
 
 /** Does what's due: a new week, or the hourly update. `onChange` is called when the website has something new to show. */
@@ -254,10 +213,8 @@ async function runCompetition(onChange, { pause } = {}) {
   running = true;
   try {
     await updateSponsorRole();
-    const data = loadCompetition();
-    const { startsAt, current, next } = data;
+    const { startsAt, current, next } = loadCompetition();
     if (next || Date.now() >= startsAt) await startNextWeek(pause);
-    else if (isPickDue(data)) await offerNextPick();
     else if (current && Date.now() - (current.updatedAt ?? current.start) >= UPDATE_MS) await updateStandings(pause);
     else return;
     await onChange();
@@ -277,4 +234,4 @@ function startCompetitions(onChange) {
   cron.schedule("*/10 * * * *", () => runCompetition(onChange).catch((error) => console.error(`Unable to run the competition: ${error?.message ?? error}`)));
 }
 
-module.exports = { announceOffer, runCompetition, startCompetitions };
+module.exports = { runCompetition, startCompetitions };

@@ -153,13 +153,8 @@ describe("requests from the website", () => {
     expect(state().pledges[0].received).toBeNull();
     expect((await staff("received", "100")).status).toBe(200);
     expect(state().pledges[0].received).toMatchObject({ holder: "AirVeil", by: "100" });
-    expect((await act("pick", { stat: "slayer" })).error).toMatch(/your turn/);
-    fs.writeFileSync(
-      "data/competition.json",
-      JSON.stringify({ ...state(), offer: { discordId: "200", uuid: "alt", username: "Alex", options: ["slayer"], choice: null } })
-    );
-    expect((await act("pick", { stat: "slayer" })).status).toBe(200);
-    expect(state().offer.choice).toBe("slayer");
+    expect((await act("ban", { stat: "slayer" })).status).toBe(200);
+    expect(state().bans).toEqual([{ discordId: "200", uuid: "alt", username: "Alex", stat: "slayer" }]);
     expect((await act("unpledge", { id })).error).toMatch(/ask staff/);
     expect((await staff("remove", "100")).status).toBe(200);
     expect((await act("leave")).status).toBe(200);

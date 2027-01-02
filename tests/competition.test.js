@@ -102,8 +102,7 @@ describe("weekly competitions", () => {
     const { stat, end } = load().current;
     expect(end).toBe(MONDAY + WEEK);
     expect(posts()).toHaveLength(1);
-    // Once for the top donor's choice, which nobody got, and once for the new week.
-    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenCalledTimes(1);
 
     // Nothing to do yet, then the hourly update.
     getLatestProfile.mockClear();
@@ -243,94 +242,75 @@ describe("weekly competitions", () => {
     expect(() => pledge("a", "5m", null)).toThrow(/3 pledges/);
   });
 
-  it("picks a stat that wasn't used lately", () => {
-    const data = { current: { stat: "combat" }, past: [{ stat: "slayer" }, { stat: "mining" }, { stat: "fishing" }] };
-    const picked = new Set(Array.from({ length: 90 }, (_, index) => competition.pickStat(data, () => index / 90)));
-    expect([...picked].sort()).toEqual(["catacombs", "farming", "fishing", "foraging", "hunting"]);
+  it("draws anything but last week's stat and the banned ones", () => {
+    const data = { current: { stat: "combat" }, past: [{ stat: "slayer" }], bans: [{ stat: "fishing" }, { stat: "mining" }] };
+    const draw = (data) => [...new Set(Array.from({ length: 90 }, (_, index) => competition.pickStat(data, () => index / 90)))].sort();
+    expect(draw(data)).toEqual(["catacombs", "farming", "foraging", "hunting", "slayer"]);
+    expect(draw({ ...data, current: null })).not.toContain("slayer");
   });
 
-  const DAY = WEEK / 7;
   const startWeek = async () => {
     now = MONDAY + 1000;
     await run();
     send.mockClear();
   };
 
-  it("lets the top donor choose, but not win", async () => {
-    join("a", "b", "c");
-    // Another account of a.
-    competition.joinCompetition({ uuid: "alt", username: "alt", discordId: "d-a" });
-    players.alt = [50, 0];
-    await startWeek();
-    pledge("b", "30m");
-    pledge("a", "20m");
-    pledge("a", "20m");
-    now = MONDAY + 6 * DAY - 1000;
-    await run();
-    expect(load().offer).toBeNull();
-
-    now += 2000;
-    pledge("b", "1b"); // Too late for this one.
-    await run();
-    const { options } = load().offer;
-    expect(load().offer).toMatchObject({ username: "a", choice: null });
-    expect(new Set(options).size).toBe(3);
-    expect(options).not.toContain(load().current.stat);
-    expect(send.mock.calls[0][0]).toMatchObject({ content: "<@d-a>", allowedMentions: { users: ["d-a"] } });
-    now += 60 * 60 * 1000;
-    await run();
-    expect(send).toHaveBeenCalledTimes(1);
-
-    expect(() => competition.choosePick({ discordId: "d-b", stat: options[0] })).toThrow(/your turn/);
-    expect(() => competition.choosePick({ discordId: "d-a", stat: "networth" })).toThrow(/one of the options/);
-    competition.choosePick({ discordId: "d-a", stat: options[1] });
-    expect(() => competition.choosePick({ discordId: "d-a", stat: options[0] })).toThrow(/already/);
-
-    now = MONDAY + WEEK + 1000;
-    await run();
-    expect(load()).toMatchObject({ offer: null, lastPicker: "d-a", current: { stat: options[1] } });
-    Object.assign(players, { a: [100, 9000], alt: [50, 8000], b: [200, 10], c: [300, 5] });
-    pledge("a", "900m");
-    now = MONDAY + WEEK + 6 * DAY;
-    await run();
-    // a gave more again, but chose last time. b's coins from after the last choice count now.
-    expect(load().offer.username).toBe("b");
-
-    now = MONDAY + 2 * WEEK;
-    await run();
-    expect(load().past[0].divisions[0].winners.map(({ username }) => username)).toEqual(["b", "c"]);
-    // b didn't choose, so it was random and they can win.
-    expect(load().lastPicker).toBeNull();
-    expect(Object.values(load().current.members).some(({ picker }) => picker)).toBe(false);
-  });
-
-  it("has nobody choose without a real donation", async () => {
+  it("lets each sponsor ban one stat from the next draw", async () => {
     join("a", "b");
     await startWeek();
+    const ban = (name, stat) => competition.banStat({ discordId: `d-${name}`, uuid: name, username: name, stat });
+    const banners = () => competition.describeCompetition().banners;
+    const { stat: current } = load().current;
+    const stats = Object.keys(competition.STATS).filter((stat) => stat !== current);
+
     pledge("a", "9m");
     pledge("b", "500m", null);
-    const fake = pledge("c", "400m");
-    now = MONDAY + 6 * DAY;
-    competition.removePledge({ id: fake });
+    expect(() => ban("a", stats[0])).toThrow(/Only sponsors/);
+    expect(() => ban("b", stats[0])).toThrow(/Only sponsors/);
+    pledge("a", "1m");
+    expect(banners()).toEqual(["a"]);
+    for (const wrong of [current, "networth", undefined]) expect(() => ban("a", wrong)).toThrow(/already out/);
+    ban("a", stats[0]);
+    expect(banners()).toEqual([]);
+    expect(() => ban("a", stats[1])).toThrow(/already banned/);
+
+    for (const name of ["c", "d", "e", "f"]) pledge(name, "10m");
+    expect(() => ban("c", stats[0])).toThrow(/already out/);
+    ["c", "d", "e"].forEach((name, index) => ban(name, stats[index + 1]));
+    expect(() => ban("f", stats[4])).toThrow(/All bans/);
+    expect(competition.describeCompetition()).toMatchObject({ banners: [], options: [{}, {}, {}] });
+
+    now = MONDAY + WEEK;
+    expect(() => ban("f", stats[4])).toThrow(/too late/);
     await run();
-    expect(load().offer).toBeNull();
-    expect(send).not.toHaveBeenCalled();
+    expect(stats.slice(4)).toContain(load().current.stat);
+    // The same coins aren't good for another ban, even though they're from less than 7 days ago.
+    expect(load().bans).toEqual([]);
+    expect(banners()).toEqual([]);
+    pledge("f", "10m");
+    expect(banners()).toEqual(["f"]);
+  });
+
+  it("keeps the bans when there are too few members for a week", async () => {
+    join("a");
+    pledge("a", "10m");
+    competition.banStat({ discordId: "d-a", uuid: "a", username: "a", stat: "mining" });
+    now = MONDAY;
+    await run();
+    expect(load()).toMatchObject({ current: null, bans: [{ stat: "mining" }] });
+  });
+
+  it("takes a ban back when the coins turn out to be missing, and has someone else confirm them", async () => {
+    const id = pledge("a", "10m");
+    const extra = pledge("a", "10m");
+    competition.banStat({ discordId: "d-a", uuid: "a", username: "a", stat: "mining" });
+    competition.removePledge({ id: extra });
+    expect(load().bans).toHaveLength(1);
+    competition.removePledge({ id });
+    expect(load()).toMatchObject({ bans: [], donations: [] });
 
     const own = pledge("b", "50m", null);
     expect(() => competition.receivePledge({ id: own, holder: "Duck_", staffId: "d-b" })).toThrow(/Someone else on staff/);
-  });
-
-  it("takes the choice back when the coins turn out to be missing", async () => {
-    join("a", "b");
-    await startWeek();
-    const id = pledge("a", "50m");
-    now = MONDAY + 6 * DAY;
-    await run();
-    expect(load().offer.username).toBe("a");
-    competition.removePledge({ id });
-    expect(load()).toMatchObject({ offer: null, donations: [] });
-    await run();
-    expect(load().offer).toBeNull();
   });
 
   it("gives sponsors a role for 7 days, and keeps them in the top donors", async () => {
