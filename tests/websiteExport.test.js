@@ -43,6 +43,7 @@ describe("website export", () => {
     folder = fs.mkdtempSync(path.join(os.tmpdir(), "website-export-"));
     process.chdir(folder);
     fs.mkdirSync("data");
+    fs.writeFileSync("data/memberStats.json", JSON.stringify({ alex: { "2027-01-01": { level: 300 } } }));
     fs.writeFileSync("data/linked.json", JSON.stringify({ alex: "200" }));
     fs.writeFileSync(
       "data/inactivity.json",
@@ -106,7 +107,8 @@ describe("website export", () => {
         status: "incomplete",
         inactive: true,
         discord: { id: "200", name: "alex_discord" },
-        blacklisted: false
+        blacklisted: false,
+        stats: { "2027-01-01": { level: 300 } }
       }
     ]);
     // Bea isn't in the guild, and their notice never expires. The expired notice is gone.

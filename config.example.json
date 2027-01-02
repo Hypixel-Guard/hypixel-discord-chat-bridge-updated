@@ -132,7 +132,8 @@
   "website": {
     "enabled": false,
     "file": "data/website.json",
-    "staffFile": ""
+    "staffFile": "",
+    "trackStats": true
   },
   "verification": {
     "enabled": false,
