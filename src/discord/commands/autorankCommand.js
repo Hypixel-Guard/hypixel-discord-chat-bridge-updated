@@ -39,10 +39,11 @@ module.exports = {
     const format = (change) => `**${change.username}** (${change.rank}) · ${change.rule}`;
 
     const sections = [
-      `Checked **${result.checked}** members. ${apply ? "Changes were made in-game and logged." : "Preview only, nothing was changed. Run with `apply:True` to make these changes."}`,
+      `Checked **${result.checked}** members. ${apply ? "Changes confirmed by Hypixel were logged." : "Preview only, nothing was changed. Run with `apply:True` to make these changes."}`,
       `**${apply ? "Promoted" : "Would promote"} (${promoted.length})**\n${listLines(promoted.map(format)) || "Nobody"}`,
       `**${apply ? "Demoted" : "Would demote"} (${demoted.length})**\n${listLines(demoted.map(format)) || "Nobody"}`
     ];
+    if (result.failed.length > 0) sections.push(`**Couldn't change (${result.failed.length})**\n${listLines(result.failed)}`);
     if (result.skipped.length > 0) sections.push(`**Skipped (${result.skipped.length})**\n${listLines(result.skipped)}`);
     if (result.errors.length > 0) sections.push(`**Couldn't check (${result.errors.length})**\n${listLines(result.errors)}`);
 
