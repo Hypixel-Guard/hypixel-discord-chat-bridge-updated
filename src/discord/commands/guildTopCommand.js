@@ -1,6 +1,9 @@
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
 const { Embed } = require("../../contracts/embedHandler.js");
 
+// "1. [MVP+] Name 123,456 Guild Experience"
+const TOP_LINE = /^(\d+)\. (?:\[[^\]]+\] )?(\w+) ([\d,]+) Guild Experience$/;
+
 module.exports = {
   name: "guildtop",
   description: "Top 10 members with the most guild experience.",
@@ -18,9 +21,9 @@ module.exports = {
     const time = interaction.options.getString("time");
 
     const cachedMessages = [];
-    const messages = new Promise((resolve, reject) => {
+    const messages = new Promise((resolve) => {
       const listener = (message) => {
-        message = message.toString();
+        message = message.toString().trim();
         cachedMessages.push(message);
 
         if (message.startsWith("10.") && message.endsWith("Guild Experience")) {
@@ -39,21 +42,13 @@ module.exports = {
     });
 
     const message = await messages;
-    if (message.length === 0) {
+    // Other chat can arrive in between, so only lines that are really part of the list are used.
+    const members = message.map((line) => line.match(TOP_LINE)).filter(Boolean);
+    if (members.length === 0) {
       throw new HypixelDiscordChatBridgeError("Could not retrieve the top 10 guild members.");
     }
 
-    const trimmedMessages = message.map((message) => message.trim()).filter((message) => message.includes("."));
-    const description = trimmedMessages
-      .map((message) => {
-        const [position, mightBeName, tempName, tempGuildExperience] = message.split(" ");
-        const isExperience = !isNaN(parseInt(tempGuildExperience.replaceAll("`", "")));
-        const name = isExperience ? tempName : mightBeName;
-        const guildExperience = isExperience ? tempGuildExperience : tempName;
-
-        return `\`${position}\` **${name}** - \`${guildExperience}\` Guild Experience\n`;
-      })
-      .join("");
+    const description = members.map(([, position, name, experience]) => `\`${position}.\` **${name}** - \`${experience}\` Guild Experience\n`).join("");
 
     const embed = new Embed().setAuthor({ name: "Top 10 Guild Members" }).setDescription(description);
 

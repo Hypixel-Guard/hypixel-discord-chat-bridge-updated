@@ -4,20 +4,6 @@ const Rss = require("rss-parser");
 const axios = require("axios");
 const parser = new Rss();
 
-if (config.minecraft.hypixelUpdates.enabled === true) {
-  if (config.minecraft.hypixelUpdates.hypixelNews === true) {
-    setInterval(checkForHypixelUpdates, 10000);
-  }
-
-  if (config.minecraft.hypixelUpdates.statusUpdates === true) {
-    setInterval(checkForIncidents, 10000);
-  }
-
-  if (config.minecraft.hypixelUpdates.skyblockVersion === true) {
-    setInterval(checkForSkyblockVersion, 10000);
-  }
-}
-
 const hypixelIncidents = {};
 async function checkForIncidents() {
   try {
@@ -55,7 +41,14 @@ async function checkForIncidents() {
 }
 
 const hypixelUpdates = [];
+let checkingUpdates = false;
 async function checkForHypixelUpdates(firstTime = false) {
+  // A slow check can outlast the 10 seconds between them, and would announce the same post twice.
+  if (checkingUpdates) {
+    return;
+  }
+
+  checkingUpdates = true;
   try {
     const [{ items: news }, { items: skyblockNews }] = await Promise.all([
       parser.parseURL("https://hypixel.net/forums/news-and-announcements.4/index.rss"),
@@ -79,6 +72,8 @@ async function checkForHypixelUpdates(firstTime = false) {
         const $ = cheerio.load(response.data);
         const time = parseInt($("time.u-dt").eq(0).attr("data-time"));
         if (time + 43200 < Math.floor(Date.now() / 1000)) {
+          // Remembered, or the page would be downloaded again every 10 seconds.
+          hypixelUpdates.push(title);
           continue;
         }
 
@@ -92,10 +87,10 @@ async function checkForHypixelUpdates(firstTime = false) {
     }
   } catch (error) {
     console.error(error);
+  } finally {
+    checkingUpdates = false;
   }
 }
-
-checkForHypixelUpdates(true);
 
 let skyblockVersion;
 async function checkForSkyblockVersion() {
@@ -111,5 +106,20 @@ async function checkForSkyblockVersion() {
     }
   } catch (error) {
     console.error(error);
+  }
+}
+
+if (config.minecraft.hypixelUpdates.enabled === true) {
+  if (config.minecraft.hypixelUpdates.hypixelNews === true) {
+    checkForHypixelUpdates(true);
+    setInterval(checkForHypixelUpdates, 10000);
+  }
+
+  if (config.minecraft.hypixelUpdates.statusUpdates === true) {
+    setInterval(checkForIncidents, 10000);
+  }
+
+  if (config.minecraft.hypixelUpdates.skyblockVersion === true) {
+    setInterval(checkForSkyblockVersion, 10000);
   }
 }

@@ -14,24 +14,13 @@ class WebServer {
 
     const server = http.createServer();
     const wss = new WebSocket.Server({ noServer: true });
+    this.server = server;
+    this.wss = wss;
 
     wss.on("connection", (ws) => {
       console.web("Client has connected to the server.");
-      ws.on("message", (message) => {
-        message = JSON.parse(message);
-        if (typeof message !== "object") {
-          return;
-        }
-
-        if (message.type === "message" && message.token === config.web.token && message.data) {
-          console.web(`Received: ${JSON.stringify(message)}`);
-          bot.chat(message.data);
-        }
-      });
-
-      bot.on("message", (message) => {
-        ws.send(JSON.stringify(message));
-      });
+      ws.on("error", (error) => console.error(error));
+      ws.on("message", (message) => this.onMessage(message));
     });
 
     server.on("upgrade", (request, socket, head) => {
@@ -39,9 +28,12 @@ class WebServer {
         wss.handleUpgrade(request, socket, head, (ws) => {
           wss.emit("connection", ws, request);
         });
+      } else {
+        socket.destroy();
       }
     });
 
+    server.on("error", (error) => console.error(error));
     server.listen(this.port, () => {
       console.web(`WebSocket running at http://localhost:${this.port}/`);
     });
@@ -63,6 +55,41 @@ class WebServer {
         );
       }
     });
+  }
+
+  /** Runs what a client sent in Minecraft chat, if it has the token. */
+  onMessage(data) {
+    let message;
+    try {
+      message = JSON.parse(data);
+    } catch {
+      return;
+    }
+
+    if (message?.type !== "message" || message.token !== config.web.token || !message.data) {
+      return;
+    }
+
+    console.web(`Received: ${JSON.stringify({ ...message, token: "hidden" })}`);
+    try {
+      bot.chat(message.data);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  /** Sends a Minecraft chat message to every connected client. */
+  broadcast(message) {
+    for (const ws of this.wss?.clients ?? []) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(message));
+      }
+    }
+  }
+
+  stop() {
+    for (const ws of this.wss?.clients ?? []) ws.terminate();
+    this.server?.close();
   }
 }
 

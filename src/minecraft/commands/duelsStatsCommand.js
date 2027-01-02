@@ -1,6 +1,27 @@
-const { formatNumber, formatError } = require("../../contracts/helperFunctions.js");
+const { formatNumber, formatError, titleCase } = require("../../contracts/helperFunctions.js");
 const minecraftCommand = require("../../contracts/minecraftCommand.js");
 const hypixel = require("../../contracts/API/HypixelRebornAPI.js");
+
+// What players type, and what hypixel-api-reborn calls it. It has no boxing or spleef stats.
+const DUELS = {
+  blitz: "blitz",
+  uhc: "uhc",
+  skywars: "skywars",
+  parkour: "parkour",
+  boxing: null,
+  bowspleef: "bowSpleef",
+  spleef: null,
+  arena: "arena",
+  megawalls: "megawalls",
+  op: "op",
+  sumo: "sumo",
+  classic: "classic",
+  combo: "combo",
+  bridge: "bridge",
+  nodebuff: "noDebuff",
+  bow: "bow"
+};
+const duelTypes = Object.keys(DUELS);
 
 class DuelsStatsCommand extends minecraftCommand {
   /** @param {import("minecraft-protocol").Client} minecraft */
@@ -30,7 +51,6 @@ class DuelsStatsCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const duelTypes = ["blitz", "uhc", "parkour", "boxing", "bowspleef", "spleef", "arena", "megawalls", "op", "sumo", "classic", "combo", "bridge", "nodebuff", "bow"];
       const arg = this.getArgs(message);
       let duel;
 
@@ -63,15 +83,18 @@ class DuelsStatsCommand extends minecraftCommand {
       if (!duel) {
         this.send(
           // @ts-ignore
-          `[Duels] [${hypixelPlayer.stats.duels?.division ?? "Unknown"}] ${hypixelPlayer.nickname} Wins: ${formatNumber(
+          `[Duels] [${hypixelPlayer.stats.duels.title ?? "Unknown"}] ${hypixelPlayer.nickname} Wins: ${formatNumber(
             hypixelPlayer.stats.duels.wins
           )} | CWS: ${hypixelPlayer.stats.duels.winstreak} | BWS: ${hypixelPlayer.stats.duels.bestWinstreak} | WLR: ${hypixelPlayer.stats.duels.WLRatio}`
         );
       } else {
+        if (DUELS[duel] === null) {
+          throw `${titleCase(duel)} duel stats aren't available.`;
+        }
+
         // @ts-ignore
-        const duelData = hypixelPlayer.stats.duels?.[duel]?.[Object.keys(hypixelPlayer.stats.duels[duel])[0]];
-        // @ts-ignore
-        const division = duelData?.division ?? hypixelPlayer.stats.duels?.[duel]?.division ?? "Unknown";
+        const duelData = hypixelPlayer.stats.duels[DUELS[duel]];
+        const division = duelData?.title ?? "Unknown";
         const wins = formatNumber(duelData?.wins ?? 0);
         const winstreak = duelData?.winstreak ?? 0;
         const bestWinstreak = duelData?.bestWinstreak ?? 0;

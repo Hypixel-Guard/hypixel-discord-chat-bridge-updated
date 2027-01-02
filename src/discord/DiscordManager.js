@@ -10,6 +10,9 @@ const fs = require("fs");
 const { ErrorEmbed } = require("../contracts/embedHandler.js");
 const { toDiscord, mediaInText, replaceTokens, attachedFile, MAX_ATTACHED_BYTES } = require("../contracts/imgprev/bridgeMedia.js");
 
+// Text typed in Minecraft, like "<@123>" or "@everyone", must not ping by itself: onPing decides who gets pinged.
+const NO_PINGS = { parse: [] };
+
 class DiscordManager extends CommunicationBridge {
   constructor(app) {
     super();
@@ -79,11 +82,18 @@ class DiscordManager extends CommunicationBridge {
       event.once ? client.once(event.name, (...args) => event.execute(...args)) : client.on(event.name, (...args) => event.execute(...args));
     }
 
-    process.on("SIGINT", async () => {
+    this.onInterrupt = async () => {
       await this.stateHandler.onClose();
 
       process.kill(process.pid, "SIGTERM");
-    });
+    };
+    process.on("SIGINT", this.onInterrupt);
+  }
+
+  async stop() {
+    process.removeListener("SIGINT", this.onInterrupt);
+    this.stateHandler.stop();
+    await this.client.destroy();
   }
 
   async getWebhook(discord, type) {
@@ -162,7 +172,7 @@ class DiscordManager extends CommunicationBridge {
         if (message.includes("https://")) {
           const links = message.match(/https?:\/\/[^\s]+/g).join("\n");
 
-          channel.send(links);
+          channel.send({ content: links, allowedMentions: NO_PINGS });
         }
 
         break;
@@ -183,7 +193,8 @@ class DiscordManager extends CommunicationBridge {
           content: this.withMedia(message, false),
           ...(await this.mediaEmbeds(message)),
           username: username,
-          avatarURL: `https://www.mc-heads.net/avatar/${username}`
+          avatarURL: `https://www.mc-heads.net/avatar/${username}`,
+          allowedMentions: NO_PINGS
         });
         break;
 
@@ -208,7 +219,7 @@ class DiscordManager extends CommunicationBridge {
         if (message.includes("https://")) {
           const links = message.match(/https?:\/\/[^\s]+/g).join("\n");
 
-          channel.send(links);
+          channel.send({ content: links, allowedMentions: NO_PINGS });
         }
         break;
       }
@@ -219,7 +230,8 @@ class DiscordManager extends CommunicationBridge {
         }
 
         await channel.send({
-          content: this.withMedia(message, true)
+          content: this.withMedia(message, true),
+          allowedMentions: NO_PINGS
         });
         break;
 

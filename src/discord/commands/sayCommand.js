@@ -30,8 +30,9 @@ module.exports = {
             const message = interaction.options.getString('message');
             
             // Validate message length (Minecraft chat has limits)
-            if (message.length > 256) {
-                const errorEmbed = new ErrorEmbed("Message too long! Maximum 256 characters.");
+            const maxLength = 256 - "/gc ".length;
+            if (message.length > maxLength) {
+                const errorEmbed = new ErrorEmbed(`Message too long! Maximum ${maxLength} characters.`);
                 return await interaction.followUp({ embeds: [errorEmbed], ephemeral: true });
             }
 

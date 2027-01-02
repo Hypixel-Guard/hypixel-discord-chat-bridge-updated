@@ -24,6 +24,11 @@ class MinecraftManager extends CommunicationBridge {
     this.chatHandler = new ChatHandler(this, new CommandHandler(this));
   }
 
+  stop() {
+    this.stateHandler.stop();
+    this.bot?.end("restart");
+  }
+
   connect() {
     global.bot = this.createBotConnection();
     this.bot = bot;
@@ -31,6 +36,9 @@ class MinecraftManager extends CommunicationBridge {
     this.errorHandler.registerEvents(this.bot);
     this.stateHandler.registerEvents(this.bot);
     this.chatHandler.registerEvents(this.bot);
+
+    // The bot is a new one after every reconnect, so the websocket is fed from here.
+    this.bot.on("message", (message) => this.app.web.broadcast(message));
 
     this.bot.on("login", () => {
       console.log("Minecraft bot is ready!");

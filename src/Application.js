@@ -28,6 +28,16 @@ class Application {
     this.minecraft.connect();
     this.web.connect();
   }
+
+  /** Shuts everything down and starts it again in the same process, without leaving anything from the old run behind. */
+  async restart() {
+    this.minecraft.stop();
+    this.web.stop();
+    await this.discord.stop();
+
+    await this.register();
+    await this.connect();
+  }
 }
 
 module.exports = new Application();

@@ -168,10 +168,10 @@ module.exports = {
         const errorLog = new ErrorEmbed(
           `Command: \`${commandName}\`\nOptions: \`${commandOptions}\`\nUser ID: \`${userID}\`\nUser: \`${username}\`\n\`\`\`${errorStack}\`\`\``
         );
-        interaction.client.channels.cache.get(config.discord.channels.loggingChannel).send({
-          content: `<@&${config.discord.commands.commandRole}>`,
-          embeds: [errorLog]
-        });
+        await interaction.client.channels.cache
+          .get(config.discord.channels.loggingChannel)
+          ?.send({ content: `<@&${config.discord.commands.commandRole}>`, embeds: [errorLog] })
+          .catch((error) => console.error(error));
       }
     } finally {
       if (staffLog) {

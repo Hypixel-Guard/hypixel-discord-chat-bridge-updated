@@ -35,13 +35,18 @@ const FILTERS = {
   blacklisted: { label: "Blacklisted", matches: (row) => row.blacklisted }
 };
 
-function filterRows(session) {
-  return session.rows.filter((row) => !session.hiddenRanks.includes(row.rank) && [...session.filters].every((filter) => FILTERS[filter].matches(row, session)));
+function matchesFilters(row, session) {
+  return !session.hiddenRanks.includes(row.rank) && [...session.filters].every((filter) => FILTERS[filter].matches(row, session));
 }
 
-/** Who the kick commands are for: everyone shown, except members who told staff they'd be away, unless that's the filter. */
+/** Members who told staff they'd be away are left out, unless the Inactivity Notice filter asks for them. */
+function filterRows(session) {
+  return session.rows.filter((row) => (!row.inactive || session.filters.has("inactive")) && matchesFilters(row, session));
+}
+
+/** Who the kick commands are for: everyone shown whose name is known. */
 function getKickTargets(session) {
-  return filterRows(session).filter((row) => row.username && (!row.inactive || session.filters.has("inactive")));
+  return filterRows(session).filter((row) => row.username);
 }
 
 function fillReason(row, session, reason) {
@@ -51,6 +56,7 @@ function fillReason(row, session, reason) {
 
 function renderSession(session) {
   const rows = filterRows(session);
+  const leftOut = session.rows.filter((row) => matchesFilters(row, session)).length - rows.length;
   const pages = paginateLines(
     rows.map((row, index) => {
       const marks = `${row.inactive ? " 💤" : ""}${row.blacklisted ? " ⛔" : ""}`;
@@ -95,7 +101,8 @@ function renderSession(session) {
     .addFields(
       { name: "Weekly requirement", value: `${formatNumber(session.requirement)} GEXP`, inline: true },
       { name: "Hidden ranks", value: session.hiddenRanks.join(", ") || "None", inline: true },
-      { name: "Marks", value: "💤 On an inactivity notice, left out of kick commands · ⛔ On the guild blacklist · 🆕 Joined recently" }
+      { name: "Left out", value: leftOut > 0 ? `${leftOut} on an inactivity notice` : "None", inline: true },
+      { name: "Marks", value: "💤 On an inactivity notice (only listed with the Inactivity Notice filter) · ⛔ On the guild blacklist · 🆕 Joined recently" }
     );
 
   return { embeds: [embed], components };

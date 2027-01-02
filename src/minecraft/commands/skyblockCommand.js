@@ -52,7 +52,7 @@ class SkyblockCommand extends minecraftCommand {
         .map((key) => `${slayer[key].level}${key[0].toUpperCase()}`)
         .join(", ");
 
-      const catacombsLevel = dungeons?.dungeons?.level;
+      const catacombsLevel = dungeons?.dungeons?.level ?? 0;
       const classAverage = formatNumber(dungeons?.classAverage ?? 0);
       const networthValue = formatNumber(networth.networth ?? 0);
       const hotmLevel = formatNumber(hotm?.level.levelWithProgress);

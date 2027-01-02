@@ -332,19 +332,28 @@ describe("/gexpcheck", () => {
   };
   const names = (fake) => [...fake.last().embeds[0].description.matchAll(/\*\*(\S+)\*\*/g)].map(([, name]) => name);
 
-  it("starts with everyone below the requirement, without the bot and the Guild Master", async () => {
+  it("starts with everyone below the requirement, without the bot, the Guild Master and inactive members", async () => {
     const { fake } = await open();
-    expect(names(fake)).toEqual(["Away", "Bob", "Alice"]);
+    expect(names(fake)).toEqual(["Bob", "Alice"]);
+    expect(fake.last().embeds[0].fields.find(({ name }) => name === "Left out").value).toBe("1 on an inactivity notice");
+  });
+
+  it("only lists and kicks inactive members when that filter is picked", async () => {
+    const { press } = await open();
+    expect(names(await press("inactive"))).toEqual(["Away"]);
+    const list = await press("kick", { fields: { value: "bye" } }, "modal");
+    expect(list.last().files[0]).toBe("/g kick Away bye");
+    expect(names(await press("inactive"))).toEqual(["Bob", "Alice"]);
   });
 
   it("filters by status, rank and amount", async () => {
     const { press } = await open();
     expect(names(await press("unverified"))).toEqual(["Alice"]);
-    expect(names(await press("verified"))).toEqual(["Away", "Bob"]);
-    expect(names(await press("verified"))).toEqual(["Away", "Bob", "Alice"]);
+    expect(names(await press("verified"))).toEqual(["Bob"]);
+    expect(names(await press("verified"))).toEqual(["Bob", "Alice"]);
     expect(names(await press("ranks", { values: ["Member"] }, "menu"))).toEqual(["Alice"]);
     await press("ranks", { values: [] }, "menu");
-    expect(names(await press("amount", { fields: { value: "150" } }, "modal"))).toEqual(["Away", "Bob"]);
+    expect(names(await press("amount", { fields: { value: "150" } }, "modal"))).toEqual(["Bob"]);
     expect(names(await press("meets"))).toEqual(["Alice", "Zed"]);
     expect(text(await press("amount", { fields: { value: "lots" } }, "modal"))).toContain("whole number");
     expect((await press("next", { roles: [] })).last().embeds[0].description).toContain("don't have permission");

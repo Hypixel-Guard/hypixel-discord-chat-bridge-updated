@@ -38,13 +38,11 @@ class MayorCommand extends minecraftCommand {
       );
 
       await delay(1000);
-      if (data.mayor.election.candidates.length > 0) {
-        const currentLeader = data.mayor.election.candidates.sort((a, b) => (b.votes || 0) - (a.votes || 0))[0];
-        if (!currentLeader) {
-          return this.send(`[MAYOR] No current leader.`);
-        }
-
-        const totalVotes = data.mayor.election.candidates.reduce((total, candidate) => total + (candidate.votes || 0), 0);
+      // `mayor.election` is the vote the current mayor won. The one going on now, if any, is in `current`.
+      const candidates = data.current?.candidates ?? [];
+      const totalVotes = candidates.reduce((total, candidate) => total + (candidate.votes || 0), 0);
+      if (totalVotes > 0) {
+        const currentLeader = [...candidates].sort((a, b) => (b.votes || 0) - (a.votes || 0))[0];
         const percentage = ((currentLeader.votes || 0) / totalVotes) * 100;
         this.send(`[MAYOR] Current Election: ${currentLeader.name} has ${percentage.toFixed(2)}% of the votes.`);
       }

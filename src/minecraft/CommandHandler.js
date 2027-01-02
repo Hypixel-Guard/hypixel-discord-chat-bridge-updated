@@ -2,7 +2,7 @@ const { Collection } = require("discord.js");
 const { cleanText } = require("../contracts/filter.js");
 const config = require("../../config.json");
 const axios = require("axios");
-const { isPlayerBlacklisted } = require("../contracts/commandBlacklist.js");
+const { isBlacklisted, isPlayerBlacklisted } = require("../contracts/commandBlacklist.js");
 const { recordCommandUse } = require("../contracts/commandStats.js");
 const fs = require("fs");
 
@@ -90,7 +90,9 @@ class CommandHandler {
         // Set when the command was typed in Discord rather than in-game.
         discordUserId
       });
-      isPlayerBlacklisted(player).then((blocked) => {
+      // From Discord, `player` is a display name, which could be anyone's Minecraft name. The Discord id is exact.
+      const blacklistCheck = discordUserId ? Promise.resolve(isBlacklisted(discordUserId)) : isPlayerBlacklisted(player);
+      const use = blacklistCheck.then((blocked) => {
         if (blocked) {
           console.minecraft(`${player} - [${command.name}] blocked (command blacklist)`);
           return;
@@ -102,8 +104,9 @@ class CommandHandler {
           return;
         }
         recordCommandUse("minecraft", command.name);
-        command.onCommand(player, message);
+        return command.onCommand(player, message);
       });
+      use.catch((error) => console.error(error));
     } else if (message.startsWith("-") && message.startsWith("- ") === false) {
       if (config.minecraft.commands.soopy === false || message.at(1) === "-") {
         return;
@@ -134,8 +137,8 @@ class CommandHandler {
       
       (async () => {
         try {
-          const URI = encodeURI(`https://soopy.dev/api/guildBot/runCommand?user=${player}&cmd=${message.slice(1)}`);
-          const response = await axios.get(URI);
+          const query = `user=${encodeURIComponent(player)}&cmd=${encodeURIComponent(message.slice(1))}`;
+          const response = await axios.get(`https://soopy.dev/api/guildBot/runCommand?${query}`);
           if (response?.data?.msg === undefined) {
             return bot.chat(`/${chat} [SOOPY V2] An error occured while running the command`);
           }

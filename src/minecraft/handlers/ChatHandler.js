@@ -76,8 +76,14 @@ class StateHandler extends eventHandler {
       }
 
       if (config.minecraft.guildRequirements.enabled) {
-        const uuid = await getUUID(username);
-        const data = await checkRequirements(uuid);
+        const data = await this.tryToCheckRequirements(username);
+        if (data === null) {
+          bot.chat(`/oc Couldn't check ${username}'s requirements, please check them by hand`);
+          embeds.push({ color: 15548997, description: "Couldn't check this player's requirements, as their stats couldn't be loaded. Try `/requirements` in a few minutes." });
+          await logMessage.edit({ embeds });
+          return;
+        }
+
         bot.chat(`/oc ${data.username} ${data.passed ? "meets" : "Doesn't meet"} Requirements. More info in the guild logs channel`);
         await delay(1000);
         if (data.passed && config.minecraft.guildRequirements.autoAccept && blacklistChecked && !blacklisted) bot.chat(`/guild accept ${username}`);
@@ -672,6 +678,16 @@ class StateHandler extends eventHandler {
     }
   }
 
+  /** The player's requirements, or null when their stats couldn't be loaded. */
+  async tryToCheckRequirements(username) {
+    try {
+      return await checkRequirements(await getUUID(username));
+    } catch (error) {
+      console.error(`Unable to check the requirements of ${username}: ${error?.message ?? error}`);
+      return null;
+    }
+  }
+
   async pingMentions(chatType, username, message) {
     try {
       const names = findMentions(message.replace(/§[0-9a-fk-or]/g, ""));
@@ -1021,11 +1037,11 @@ class StateHandler extends eventHandler {
 
       const discordId = linked[uuid];
       if (discordId === undefined) return;
-      updateCommand.updateRoles({ discordId, uuid });
+      await updateCommand.updateRoles({ discordId, uuid });
 
       console.log(`Updated roles for ${uuid}`);
-    } catch {
-      //
+    } catch (error) {
+      console.error(`Unable to update the roles of ${uuid}: ${error?.message ?? error}`);
     }
   }
 }

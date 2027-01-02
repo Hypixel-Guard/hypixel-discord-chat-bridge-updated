@@ -90,6 +90,13 @@ class warpoutCommand extends minecraftCommand {
 
       let warpSent = false;
 
+      // The timer has to go too, or it would end whichever warpout is running when it goes off.
+      const finish = () => {
+        clearTimeout(giveUp);
+        bot.removeListener("message", warpoutListener);
+        this.isOnCooldown = false;
+      };
+
       // @ts-ignore
       const warpoutListener = async (message) => {
         message = message.toString();
@@ -105,11 +112,10 @@ class warpoutCommand extends minecraftCommand {
             this.isOnCooldown = false;
             return this.send("nah I don't feel like it");
           }
-          this.isOnCooldown = false;
+          finish();
           this.send(`${user} is offline!`);
         } else if (message.includes("You cannot invite that player")) {
-          bot.removeListener("message", warpoutListener);
-          this.isOnCooldown = false;
+          finish();
           this.send(`${user} has party requests disabled!`);
         } else if (message.includes("invited") && message.includes("to the party! They have 60 seconds to accept.")) {
           this.send(`Partying ${user}...`);
@@ -119,55 +125,46 @@ class warpoutCommand extends minecraftCommand {
           bot.chat("/p warp");
         } else if (/^You summoned .+ to your server\.?$/m.test(message)) {
           // Hypixel: "You summoned [MVP+] Floor7Sweat to your server."
-          bot.removeListener("message", warpoutListener);
-          this.isOnCooldown = false;
+          finish();
           this.send(`Successfully warped ${user}!`);
           bot.chat("/p disband");
           await delay(1500);
           bot.chat("/limbo");
         } else if (message.includes(" cannot warp from Limbo")) {
-          bot.removeListener("message", warpoutListener);
-          this.isOnCooldown = false;
+          finish();
           this.send(`${user} cannot be warped from Limbo! Disbanding party..`);
           bot.chat("/p disband");
         } else if (message.includes(" is not allowed on your server!")) {
-          bot.removeListener("message", warpoutListener);
-          this.isOnCooldown = false;
+          finish();
           this.send(`${user} is not allowed on my server! Disbanding party..`);
           bot.chat("/p leave");
           await delay(1500);
           this.send("\u00a7");
         } else if (message.includes("You are not allowed to invite players.")) {
-          bot.removeListener("message", warpoutListener);
-          this.isOnCooldown = false;
+          finish();
           this.send(`Somehow I'm not allowed to invite players? Disbanding party..`);
           bot.chat("/p disband");
           await delay(1500);
           bot.chat("/limbo");
         } else if (message.includes("You are not allowed to disband this party.")) {
-          bot.removeListener("message", warpoutListener);
-          this.isOnCooldown = false;
+          finish();
           this.send(`Somehow I'm not allowed to disband this party? Leaving party..`);
           bot.chat("/p leave");
           await delay(1500);
           bot.chat("/limbo");
         } else if (message.includes("You can't party warp into limbo!")) {
-          bot.removeListener("message", warpoutListener);
-          this.isOnCooldown = false;
+          finish();
           this.send(`Somehow I'm inside in limbo? Disbanding party..`);
           bot.chat("/p disband");
         } else if (message.includes("Couldn't find a player with that name!")) {
-          bot.removeListener("message", warpoutListener);
-          this.isOnCooldown = false;
+          finish();
           this.send(`Couldn't find a player with that name!`);
           bot.chat("/p disband");
         } else if (message.includes("You cannot party yourself!")) {
-          bot.removeListener("message", warpoutListener);
-          this.isOnCooldown = false;
+          finish();
           this.send(`I cannot party myself!`);
         } else if (message.includes("didn't warp correctly!")) {
-          bot.removeListener("message", warpoutListener);
-          this.isOnCooldown = false;
+          finish();
           this.send(`${user} didn't warp correctly! Please try again..`);
           bot.chat("/p disband");
         }
