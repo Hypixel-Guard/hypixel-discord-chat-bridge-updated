@@ -13,6 +13,17 @@ const GROUP_COOLDOWNS = {
   joke: 30
 };
 
+/**
+ * A view of `command` for a single use. Commands are shared by everyone, so who used it and in which chat has to be kept
+ * per use, or a second use would redirect the first one's reply. Anything else it sets, like a cooldown, stays shared.
+ */
+function forUse(command, context) {
+  return new Proxy(command, {
+    get: (target, key, receiver) => (Object.hasOwn(context, key) ? context[key] : Reflect.get(target, key, receiver)),
+    set: (target, key, value) => Reflect.set(Object.hasOwn(context, key) ? context : target, key, value)
+  });
+}
+
 class CommandHandler {
   /** @param {import("minecraft-protocol").Client} minecraft */
   constructor(minecraft) {
@@ -68,21 +79,23 @@ class CommandHandler {
       }
       const args = message.slice(this.prefix.length).trim().split(/ +/);
       const commandName = args.shift().toLowerCase();
-      const command = this.commands.get(commandName) ?? this.commands.find((cmd) => cmd.aliases && cmd.aliases.includes(commandName));
-      if (command === undefined) {
+      const sharedCommand = this.commands.get(commandName) ?? this.commands.find((cmd) => cmd.aliases && cmd.aliases.includes(commandName));
+      if (sharedCommand === undefined) {
         return;
       }
+      const command = forUse(sharedCommand, {
+        officer,
+        // Staff (and anyone in officer chat) skip cooldowns, and their uses don't start one for others.
+        staff: staff || officer,
+        // Set when the command was typed in Discord rather than in-game.
+        discordUserId
+      });
       isPlayerBlacklisted(player).then((blocked) => {
         if (blocked) {
           console.minecraft(`${player} - [${command.name}] blocked (command blacklist)`);
           return;
         }
         console.minecraft(`${player} - [${command.name}] ${message}`);
-        command.officer = officer;
-        // Staff (and anyone in officer chat) skip cooldowns, and their uses don't start one for others.
-        command.staff = staff || officer;
-        // Set when the command was typed in Discord rather than in-game.
-        command.discordUserId = discordUserId;
         // Some commands only reply with a usage error without arguments, which shouldn't cost a cooldown.
         const usageErrorOnly = command.skipCooldownWithoutArgs === true && args.length === 0;
         if (!command.staff && !usageErrorOnly && this.isOnCooldown(command)) {

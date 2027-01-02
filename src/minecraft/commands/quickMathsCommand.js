@@ -1,34 +1,6 @@
 const minecraftCommand = require("../../contracts/minecraftCommand.js");
 const { delay, formatError } = require("../../contracts/helperFunctions.js");
-const config = require("../../../config.json");
-
-/**
- * Returns the answer
- * @param {string} message
- * @returns {string}
- */
-const getAnswer = (message) => {
-  if (message.includes(config.minecraft.bot.messageFormat)) {
-    return message.split(config.minecraft.bot.messageFormat)[1].trim();
-  }
-
-  return message.split(": ")[1];
-};
-
-/**
- * Returns the username
- * @param {string} message
- * @returns {string | null}
- */
-const getUsername = (message) => {
-  const match = message.match(/^(?:(?:\[(?<rank>[^\]]+)\] )?(?:(?<username>\w+)(?: \[(?<guildRank>[^\]]+)\])?: )?)?(?<message>.+)$/);
-
-  if (!match?.groups) {
-    return null;
-  }
-
-  return match.groups.username;
-};
+const { readChatLine } = require("../../contracts/chatLine.js");
 
 class QuickMathsCommand extends minecraftCommand {
   /** @param {import("minecraft-protocol").Client} minecraft */
@@ -69,12 +41,13 @@ class QuickMathsCommand extends minecraftCommand {
        * @returns {void}
        */
       const listener = (username, message) => {
-        if (getAnswer(message) !== answer.toString()) {
+        const reply = readChatLine(message);
+        if (reply.text !== answer.toString()) {
           return;
         }
 
         answered = true;
-        this.send(`${getUsername(message)} Correct! It took you ${(Date.now() - startTime).toLocaleString()}ms`);
+        this.send(`${reply.username} Correct! It took you ${(Date.now() - startTime).toLocaleString()}ms`);
         bot.removeListener("chat", listener);
       };
 

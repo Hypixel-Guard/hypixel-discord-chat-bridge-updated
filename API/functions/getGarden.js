@@ -15,7 +15,7 @@ async function getGarden(profileID) {
     const data = cache.get(profileID);
 
     if (data.last_save + 300000 > Date.now()) {
-      return data.data;
+      return { garden: data.garden };
     }
   }
 
@@ -25,17 +25,9 @@ async function getGarden(profileID) {
     throw "Request to Hypixel API failed. Please try again!";
   }
 
-  const gardenData = data.garden;
-  if (gardenData === null || Object.keys(gardenData).length === 0) {
-    // throw "Profile doesn't have a garden.";
-  }
+  cache.set(profileID, { garden: data.garden, last_save: Date.now() });
 
-  cache.set(profileID, {
-    data: gardenData,
-    last_save: Date.now()
-  });
-
-  return { garden: gardenData };
+  return { garden: data.garden };
 }
 
 module.exports = { getGarden };

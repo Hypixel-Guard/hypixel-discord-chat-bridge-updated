@@ -616,7 +616,9 @@ class StateHandler extends eventHandler {
       }
     }
 
-    if (forceRelay || this.isDiscordMessage(match.groups.message) === false) {
+    // Only the bot relays Discord messages, so "name: text" typed by a player is ordinary chat.
+    const isRelayed = match.groups.username === this.bot.username && this.isDiscordMessage(match.groups.message);
+    if (forceRelay || isRelayed === false) {
       const { chatType, rank, username, guildRank = "[Member]" } = match.groups;
       if (relayMessage.includes("replying to") && username === this.bot.username) {
         return;
@@ -646,12 +648,6 @@ class StateHandler extends eventHandler {
       }
 
       const officer = match.groups.chatType.includes("Officer");
-      if (this.isDiscordMessage(match.groups.message) === true) {
-        const { player, command } = this.getCommandData(match.groups.message);
-
-        return this.command.handle(player, command, officer);
-      }
-
       return this.command.handle(match.groups.username, match.groups.message, officer, isStaffGuildRank(match.groups.guildRank));
     }
   }
@@ -747,17 +743,6 @@ class StateHandler extends eventHandler {
     }
 
     return regex.test(message);
-  }
-
-  getCommandData(message) {
-    const regex = /^(?<player>[^\s»:>\s]+(?:\s+[^\s»:>\s]+)*)\s*[»:>\s]\s*(?<command>.*)/;
-
-    const match = message.match(regex);
-    if (match === null) {
-      return {};
-    }
-
-    return match.groups;
   }
 
   getRankColor(message) {
@@ -952,7 +937,7 @@ class StateHandler extends eventHandler {
   }
 
   isGuildLevelUpMessage(message) {
-    return message.includes("The Guild has reached Level") && !message.includes("!");
+    return message.includes("The Guild has reached Level") && !message.includes(":");
   }
 
   minecraftChatColorToHex(color) {

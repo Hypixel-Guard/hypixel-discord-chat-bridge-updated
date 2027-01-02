@@ -8,7 +8,7 @@ class CoinsCommand extends minecraftCommand {
     super(minecraft);
 
     this.name = "coins";
-    this.aliases = ["coin", "money"];
+    this.aliases = ["money"];
     this.description = "Total coins (purse + bank) of specified user.";
     this.options = [
       {

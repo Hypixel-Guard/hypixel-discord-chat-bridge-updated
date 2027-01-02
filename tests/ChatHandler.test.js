@@ -161,6 +161,25 @@ describe("ChatHandler", () => {
       expect(await relayed("Party > [MVP+] VenomSinister: [Skyblocker] Crypts: 1/5")).toEqual([]);
     });
 
+    it("relays a player's message that looks like a relayed Discord message", async () => {
+      for (const message of ["reminder: event at 5", "tbh: no", "yes > no"]) {
+        expect(await relayed(`Guild > [MVP+] ThyRandomOne [CMDR]: ${message}`)).toEqual([message]);
+      }
+    });
+
+    it("never runs a command as the name typed in front of it", async () => {
+      const uses = [];
+      const handler = new ChatHandler({ broadcastMessage() {} }, { handle: (...args) => uses.push(args) });
+      handler.bot = { username: "HG_Bridge", chat() {} };
+      const say = (line) => handler.onMessage({ toString: () => line, toMotd: () => line });
+
+      await say("Guild > [MVP+] ThyRandomOne [CMDR]: !skills");
+      await say("Guild > [MVP+] ThyRandomOne [CMDR]: SomeStaff: !skills");
+      expect(uses.map(([player]) => player)).toEqual(["ThyRandomOne", "ThyRandomOne"]);
+      // CommandHandler only acts on messages that start with the prefix, so the second one does nothing.
+      expect(uses[1][1]).toBe("SomeStaff: !skills");
+    });
+
     it("still doesn't send the bot's own relayed Discord messages back", async () => {
       expect(await relayed("Guild > [VIP] HG_Bridge [ELITE]: chazz » test")).toEqual([]);
     });
@@ -185,32 +204,6 @@ describe("ChatHandler", () => {
     it("-chevent", () => {
       const message = "-chevent";
       expect(chatHandler.isCommand(message)).toBe(true);
-    });
-  });
-
-  describe("getCommandData", () => {
-    it("!skyblock DuckySoSkillled", () => {
-      const message = "DuckySoSkilled: !skyblock DuckySoSkilled";
-      const match = chatHandler.getCommandData(message);
-      expect(match).toBeTruthy();
-      expect(match.player).toBe("DuckySoSkilled");
-      expect(match.command).toBe("!skyblock DuckySoSkilled");
-    });
-
-    it("!nw", () => {
-      const message = "DeathStreeks: !nw";
-      const match = chatHandler.getCommandData(message);
-      expect(match).toBeTruthy();
-      expect(match.player).toBe("DeathStreeks");
-      expect(match.command).toBe("!nw");
-    });
-
-    it("-rtca", () => {
-      const message = "15h: -rtca";
-      const match = chatHandler.getCommandData(message);
-      expect(match).toBeTruthy();
-      expect(match.player).toBe("15h");
-      expect(match.command).toBe("-rtca");
     });
   });
 

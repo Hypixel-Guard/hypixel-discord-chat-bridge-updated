@@ -1,13 +1,17 @@
 const eventHandler = require("../../contracts/EventHandler.js");
 
+// Reconnects after 5s, then 10s, 20s and so on, up to a minute between attempts.
+const FIRST_DELAY_MS = 5000;
+const MAX_DELAY_MS = 60000;
+const STABLE_AFTER_MS = 60000;
+
 class StateHandler extends eventHandler {
   /** @param {import("minecraft-protocol").Client} minecraft */
   constructor(minecraft) {
     super();
 
     this.minecraft = minecraft;
-    this.loginAttempts = 0;
-    this.exactDelay = 0;
+    this.failedAttempts = 0;
   }
 
   registerEvents(bot) {
@@ -21,25 +25,28 @@ class StateHandler extends eventHandler {
   onLogin() {
     console.minecraft("Client ready, logged in as " + this.bot.username);
 
-    this.loginAttempts = 0;
-    this.exactDelay = 0;
+    // Being kicked straight after logging in still counts as a failed attempt, so only a login that lasts resets the delay.
+    clearTimeout(this.stableTimer);
+    this.stableTimer = setTimeout(() => {
+      this.failedAttempts = 0;
+    }, STABLE_AFTER_MS);
   }
 
   onEnd(reason) {
+    clearTimeout(this.stableTimer);
     if (reason && reason === "restart") {
       return;
     }
 
-    const loginDelay = this.exactDelay > 60000 ? 60000 : (this.loginAttempts + 1) * 50000;
+    const loginDelay = Math.min(FIRST_DELAY_MS * 2 ** this.failedAttempts, MAX_DELAY_MS);
+    this.failedAttempts++;
     console.warn(`Minecraft bot has disconnected! Attempting reconnect in ${loginDelay / 1000} seconds`);
 
-    setTimeout(() => this.minecraft.connect(), 2500);
+    setTimeout(() => this.minecraft.connect(), loginDelay);
   }
 
   onKicked(reason) {
     console.warn(`Minecraft bot has been kicked from the server for "${reason}"`);
-
-    this.loginAttempts++;
   }
 }
 

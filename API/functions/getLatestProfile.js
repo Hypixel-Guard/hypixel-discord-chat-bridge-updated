@@ -44,12 +44,18 @@ async function getLatestProfile(uuid, options = { museum: false, garden: false, 
     });
   }
 
+  const withExtras = async (data) => ({
+    ...data,
+    ...(options?.museum ? await getMuseum(data.profileData.profile_id, uuid) : {}),
+    ...(options?.garden ? await getGarden(data.profileData.profile_id) : {})
+  });
+
   const cacheKey = options?.bestProfile ? `${uuid}:best` : uuid;
   if (cache.has(cacheKey)) {
     const data = cache.get(cacheKey);
 
     if (data.last_save + 300000 > Date.now()) {
-      return data;
+      return withExtras(data);
     }
   }
 
@@ -87,15 +93,15 @@ async function getLatestProfile(uuid, options = { museum: false, garden: false, 
     profiles: profileRes.profiles,
     profile: profile,
     profileData: profileData,
-    uuid: uuid,
-    ...(options?.museum ? await getMuseum(profileData.profile_id, uuid) : {}),
-    ...(options?.garden ? await getGarden(profileData.profile_id) : {})
+    uuid: uuid
   };
 
+  // The museum and garden are left out of the cache, since this player may have been looked up without them.
+  // Both keep their own.
   cache.set(cacheKey, output);
 
   // @ts-ignore
-  return output;
+  return withExtras(output);
 }
 
 module.exports = { getLatestProfile };

@@ -114,6 +114,10 @@ module.exports = {
         await interaction.deferReply({ ephemeral: true }).catch(() => {});
         if (!isJoinRequestAccept) return;
 
+        if (isModerator(interaction) === false) {
+          throw new HypixelDiscordChatBridgeError("You don't have permission to accept join requests.");
+        }
+
         if (isBotOnline() === false) {
           throw new HypixelDiscordChatBridgeError("Bot doesn't seem to be connected to Hypixel. Please try again.");
         }
