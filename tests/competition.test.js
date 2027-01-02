@@ -231,8 +231,8 @@ describe("weekly competitions", () => {
   });
 
   it("picks a stat that wasn't used lately", () => {
-    const data = { current: { stat: "level" }, past: [{ stat: "slayer" }, { stat: "mining" }, { stat: "fishing" }] };
+    const data = { current: { stat: "combat" }, past: [{ stat: "slayer" }, { stat: "mining" }, { stat: "fishing" }] };
     const picked = new Set(Array.from({ length: 90 }, (_, index) => competition.pickStat(data, () => index / 90)));
-    expect([...picked].sort()).toEqual(["catacombs", "combat", "farming", "fishing", "foraging", "skills"]);
+    expect([...picked].sort()).toEqual(["catacombs", "farming", "fishing", "foraging"]);
   });
 });

@@ -8,7 +8,6 @@
 // - `past`: the results, newest first.
 
 const HypixelDiscordChatBridgeError = require("./errorHandler.js");
-const { getOverflowSkillAverage } = require("../../API/constants/skills.js");
 const config = require("../../config.json");
 const { randomUUID } = require("crypto");
 const fs = require("fs");
@@ -25,10 +24,11 @@ const MAX_PLEDGE = 1e11;
 
 const skill = (name) => ({ name: `${name} XP`, unit: "XP", getValue: (profile) => profile.player_data?.experience?.[`SKILL_${name.toUpperCase()}`] });
 
+// For the divisions.
+const getSkyblockLevel = (profile) => profile.leveling?.experience / 100;
+
 // Only things that have to be earned. Networth would just be a trade away. Each gives undefined when the API doesn't show it.
 const STATS = {
-  level: { name: "SkyBlock level", unit: "levels", getValue: (profile) => profile.leveling?.experience / 100 },
-  skills: { name: "Overflow skill average", unit: "levels", getValue: (profile) => (profile.player_data?.experience ? getOverflowSkillAverage(profile) : undefined) },
   catacombs: { name: "Catacombs XP", unit: "XP", getValue: (profile) => profile.dungeons?.dungeon_types?.catacombs?.experience },
   slayer: {
     name: "Slayer XP",
@@ -151,7 +151,7 @@ function pickStat({ current, past }, random = Math.random) {
 
 /** The stat and SkyBlock level in a profile, with null for what the API doesn't show. */
 function measure(profile, stat) {
-  const [value, level] = [STATS[stat], STATS.level].map(({ getValue }) => getValue(profile ?? {})).map((number) => (Number.isFinite(number) ? number : null));
+  const [value, level] = [STATS[stat].getValue, getSkyblockLevel].map((getValue) => getValue(profile ?? {})).map((number) => (Number.isFinite(number) ? number : null));
   return { value, level };
 }
 
