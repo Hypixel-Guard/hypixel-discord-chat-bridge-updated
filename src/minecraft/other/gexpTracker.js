@@ -7,6 +7,7 @@ const fs = require("fs");
 const path = require("path");
 
 const HISTORY_FILE = path.join("data", "gexpHistory.json");
+const USERNAME_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const GUILD_CACHE_MS = 60 * 1000;
 let trackingStarted = false;
 let refreshPromise = null;
@@ -141,8 +142,12 @@ async function refreshGexpHistory() {
   return refreshPromise;
 }
 
+/** Looks up the names of members without one, and once a day everyone's, as players can change theirs. */
 async function populateUsernames(members, history) {
-  const unresolved = members.filter((member) => !history.members[member.uuid]?.username);
+  const unresolved = members.filter(({ uuid }) => {
+    const { username, usernameCheckedAt = 0 } = history.members[uuid] ?? {};
+    return !username || Date.now() - usernameCheckedAt > USERNAME_MAX_AGE_MS;
+  });
   const workerCount = Math.min(5, unresolved.length);
   let nextIndex = 0;
 
@@ -151,8 +156,9 @@ async function populateUsernames(members, history) {
       const member = unresolved[nextIndex++];
       try {
         const username = await getUsername(member.uuid);
-        history.members[member.uuid].username = username;
+        Object.assign(history.members[member.uuid], { username, usernameCheckedAt: Date.now() });
       } catch (error) {
+        // The name from before stays, and the next time tries again.
         console.warn(`Unable to resolve Minecraft username for ${member.uuid}: ${error}`);
       }
     }
