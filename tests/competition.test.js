@@ -46,7 +46,7 @@ describe("weekly competitions", () => {
     leveling: { experience: (level + xp / 1000) * 100 },
     dungeons: { dungeon_types: { catacombs: { experience: xp } } },
     slayer: { slayer_bosses: { zombie: { xp } } },
-    player_data: { experience: Object.fromEntries(["COMBAT", "MINING", "FARMING", "FORAGING", "FISHING"].map((name) => [`SKILL_${name}`, 1e6 + xp])) }
+    player_data: { experience: Object.fromEntries(["COMBAT", "MINING", "FARMING", "FORAGING", "FISHING", "HUNTING"].map((name) => [`SKILL_${name}`, 1e6 + xp])) }
   });
 
   beforeEach(() => {
