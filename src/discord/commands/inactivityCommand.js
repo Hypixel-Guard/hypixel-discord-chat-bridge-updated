@@ -1,10 +1,7 @@
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
 const { Embed, SuccessEmbed, FOOTER } = require("../../contracts/embedHandler.js");
-const { getUsername } = require("../../contracts/API/mowojangAPI.js");
-const { writeFileSync, readFileSync } = require("fs");
-const config = require("../../../config.json");
 const ms = require("ms");
-const { removeExpiredInactivity, isNoticeActive, describeExpiry } = require("../../contracts/inactivity.js");
+const { removeExpiredInactivity, submitInactivity, describeExpiry } = require("../../contracts/inactivity.js");
 
 module.exports = {
   name: "inactivity",
@@ -30,71 +27,20 @@ module.exports = {
   ],
 
   execute: async (interaction) => {
-    const linkedData = readFileSync("data/linked.json");
-    if (!linkedData) {
-      throw new HypixelDiscordChatBridgeError("The linke data file does not exist. Please contact an administrator.");
-    }
-
-    const linked = JSON.parse(linkedData.toString());
-    if (!linked) {
-      throw new HypixelDiscordChatBridgeError("The linked data file is malformed. Please contact an administrator.");
-    }
-
-    const uuid = Object.entries(linked).find(([, value]) => value === interaction.user.id)?.[0];
-    if (!uuid) {
-      throw new HypixelDiscordChatBridgeError("You are not linked to a Minecraft account.");
-    }
-    const username = await getUsername(uuid);
-
-    const inactivityData = readFileSync("data/inactivity.json");
-    if (!inactivityData) {
-      throw new HypixelDiscordChatBridgeError("The inactivity data file does not exist. Please contact an administrator.");
-    }
-
-    const inactivity = JSON.parse(inactivityData);
-    if (!inactivity) {
-      throw new HypixelDiscordChatBridgeError("The inactivity data file is malformed. Please contact an administrator.");
-    }
-
-    if (isNoticeActive(inactivity[uuid])) {
-      const embed = new Embed()
-        .setTitle("Inactivity Failed")
-        .setDescription(`You are already inactive ${describeExpiry(inactivity[uuid])}`)
-        .setFooter(FOOTER);
-      return await interaction.followUp({ embeds: [embed] });
-    }
-
     const time = Math.floor(ms(interaction.options.getString("time")) / 1000);
     if (isNaN(time)) {
       throw new HypixelDiscordChatBridgeError("Please input a valid time");
     }
 
-    if (time > config.verification.inactivity.maxInactivityTime * 86400) {
-      throw new HypixelDiscordChatBridgeError(
-        `You can only request inactivity for ${config.verification.inactivity.maxInactivityTime} day(s) or less. Please contact an administrator if you need more time.`
-      );
+    const { entry, alreadyActive } = await submitInactivity({ discordId: interaction.user.id, seconds: time, reason: interaction.options.getString("reason") });
+    if (alreadyActive) {
+      const embed = new Embed()
+        .setTitle("Inactivity Failed")
+        .setDescription(`You are already inactive ${describeExpiry(entry)}`)
+        .setFooter(FOOTER);
+      return await interaction.followUp({ embeds: [embed] });
     }
 
-    const reason = interaction.options.getString("reason") || "None";
-    const expire = Math.floor(Date.now() / 1000) + time;
-    const date = Math.floor(new Date().getTime() / 1000);
-    if (date > expire) throw new HypixelDiscordChatBridgeError("Time can't be in the past");
-    const inactivityEmbed = new Embed()
-      .setTitle("Inactivity Request")
-      .setDescription(
-        `\`User:\` <@${interaction.user.id}>\n\`Username:\` ${username}\n\`Requested:\` <t:${date}:F> (<t:${date}:R>)\n\`Expiration:\` <t:${expire}:F> (<t:${expire}:R>)\n\`Reason:\` ${reason}`
-      )
-      .setThumbnail(`https://www.mc-heads.net/avatar/${username}`)
-      .setFooter(FOOTER);
-
-    const channel = interaction.client.channels.cache.get(config.verification.inactivity.channel);
-    if (channel === undefined) {
-      throw new HypixelDiscordChatBridgeError("Inactivity channel not found. Please contact an administrator.");
-    }
-
-    inactivity[uuid] = { id: interaction.user.id, reason, expire };
-    writeFileSync("data/inactivity.json", JSON.stringify(inactivity, null, 2));
-    await channel.send({ embeds: [inactivityEmbed] });
     const inactivityResponse = new SuccessEmbed(`Inactivity request has been successfully sent to the guild staff.`).setFooter(FOOTER);
     await interaction.followUp({ embeds: [inactivityResponse] });
   }
