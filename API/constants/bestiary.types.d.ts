@@ -1,5 +1,6 @@
 export type BestiaryConstant = {
   brackets: Record<string, number[]>;
+  bracketSets: Record<string, Record<string, number[]>>;
   islands: Record<string, Island>;
 };
 
@@ -13,6 +14,7 @@ type Mob = {
   cap: number;
   mobs: string[];
   bracket: number;
+  bracketType?: string;
 };
 
 type RawMob = {
@@ -23,4 +25,5 @@ type RawMob = {
   cap: number;
   mobs: string[];
   bracket: number;
+  bracketType?: string;
 };
