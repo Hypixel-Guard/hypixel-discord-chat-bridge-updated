@@ -1,19 +1,8 @@
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
 const { Embed, SuccessEmbed } = require("../../contracts/embedHandler.js");
 const { getUUID, getUsername } = require("../../contracts/API/mowojangAPI.js");
-const { loadInactivity, saveInactivity, getActiveInactivity, describeExpiry } = require("../../contracts/inactivity.js");
-const { readFileSync } = require("fs");
-const config = require("../../../config.json");
+const { addInactivityByStaff, endInactivity, getActiveInactivity, describeExpiry } = require("../../contracts/inactivity.js");
 const ms = require("ms");
-
-/** Discord account linked to this Minecraft uuid, if any. */
-function linkedDiscordId(uuid) {
-  try {
-    return JSON.parse(readFileSync("data/linked.json", "utf8"))[uuid] ?? null;
-  } catch {
-    return null;
-  }
-}
 
 async function resolvePlayer(username) {
   try {
@@ -71,15 +60,11 @@ module.exports = {
     }
 
     const { uuid, username } = await resolvePlayer(interaction.options.getString("username"));
-    const inactivity = loadInactivity();
 
     if (subcommand === "remove") {
-      if (!inactivity[uuid]) {
+      if (!endInactivity(uuid)) {
         throw new HypixelDiscordChatBridgeError(`**${username}** isn't on an inactivity notice.`);
       }
-
-      delete inactivity[uuid];
-      saveInactivity(inactivity);
       return await interaction.followUp({ embeds: [new SuccessEmbed(`Removed **${username}**'s inactivity notice.`)] });
     }
 
@@ -94,20 +79,7 @@ module.exports = {
       expire = Math.floor(Date.now() / 1000) + seconds;
     }
 
-    const reason = interaction.options.getString("reason") || "None";
-    inactivity[uuid] = { id: linkedDiscordId(uuid), reason, expire, addedBy: interaction.user.id };
-    saveInactivity(inactivity);
-
-    const description = `**${username}** is on an inactivity notice ${describeExpiry(inactivity[uuid])}.\nReason: ${reason}`;
-    const channel = interaction.client.channels.cache.get(config.verification.inactivity.channel);
-    if (channel) {
-      const notice = new Embed()
-        .setTitle("Inactivity Added by Staff")
-        .setDescription(`${description}\nAdded by: <@${interaction.user.id}>`)
-        .setThumbnail(`https://www.mc-heads.net/avatar/${username}`);
-      await channel.send({ embeds: [notice], allowedMentions: { parse: [] } }).catch(() => {});
-    }
-
+    const description = await addInactivityByStaff({ uuid, username, expire, reason: interaction.options.getString("reason"), staffId: interaction.user.id });
     await interaction.followUp({ embeds: [new SuccessEmbed(description)] });
   }
 };

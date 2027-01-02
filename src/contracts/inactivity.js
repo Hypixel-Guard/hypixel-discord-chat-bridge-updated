@@ -97,4 +97,56 @@ async function submitInactivity({ discordId, uuid: wanted, seconds, reason }) {
   return { entry, alreadyActive: false };
 }
 
-module.exports = { submitInactivity, loadInactivity, saveInactivity, isIndefinite, isNoticeActive, getActiveInactivity, removeExpiredInactivity, describeExpiry };
+/** The Discord account linked to this Minecraft account, if any. */
+function findLinkedDiscordId(uuid) {
+  try {
+    return loadLinked()[uuid] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Puts a member on a notice, replacing the one they had, and posts it in the inactivity channel.
+ * @param {{ uuid: string, username: string, expire: number | null, reason?: string | null, staffId: string }} notice - Without `expire` it never ends.
+ * @returns {Promise<string>} What happened, for the reply.
+ */
+async function addInactivityByStaff({ uuid, username, expire, reason, staffId }) {
+  const inactivity = loadInactivity();
+  inactivity[uuid] = { id: findLinkedDiscordId(uuid), reason: reason || "None", expire, addedBy: staffId };
+  saveInactivity(inactivity);
+
+  const description = `**${username}** is on an inactivity notice ${describeExpiry(inactivity[uuid])}.\nReason: ${inactivity[uuid].reason}`;
+  const channel = client.channels.cache.get(config.verification.inactivity.channel);
+  if (channel) {
+    const notice = new Embed()
+      .setTitle("Inactivity Added by Staff")
+      .setDescription(`${description}\nAdded by: <@${staffId}>`)
+      .setThumbnail(`https://www.mc-heads.net/avatar/${username}`);
+    await channel.send({ embeds: [notice], allowedMentions: { parse: [] } }).catch(() => {});
+  }
+  return description;
+}
+
+/** @returns {boolean} Whether there was a notice to end. */
+function endInactivity(uuid) {
+  const inactivity = loadInactivity();
+  if (!inactivity[uuid]) return false;
+
+  delete inactivity[uuid];
+  saveInactivity(inactivity);
+  return true;
+}
+
+module.exports = {
+  addInactivityByStaff,
+  endInactivity,
+  submitInactivity,
+  loadInactivity,
+  saveInactivity,
+  isIndefinite,
+  isNoticeActive,
+  getActiveInactivity,
+  removeExpiredInactivity,
+  describeExpiry
+};

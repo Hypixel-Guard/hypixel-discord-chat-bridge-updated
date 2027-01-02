@@ -137,7 +137,7 @@ describe("website export", () => {
       { uuid: "alex", name: "Alex", discord: { id: "200", name: "alex_discord" }, reason: "exams", expire: 99999999999, inGuild: true },
       { uuid: "bea", name: "Bea", discord: { id: "300", name: null }, reason: null, expire: null, inGuild: false }
     ]);
-    expect(data.blacklist).toEqual([{ name: "Griefer", discord: null, reason: "griefing", addedBy: { id: "100", name: "staff_discord" }, addedAt: 9 }]);
+    expect(data.blacklist).toEqual([{ id: "x", name: "Griefer", discord: null, reason: "griefing", addedBy: { id: "100", name: "staff_discord" }, addedAt: 9 }]);
     // Nothing happened yet, but from here on the bot knows who was in the guild.
     expect(data.history).toEqual([]);
     expect(JSON.parse(fs.readFileSync("data/guildHistory.json", "utf8")).members).toEqual({ alex: { username: "Alex", rank: "Elite" } });

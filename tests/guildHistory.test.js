@@ -55,6 +55,7 @@ describe("guild history", () => {
 
   it("starts empty, and then finds what the bot missed", () => {
     expect(check({ alex: "Member", bea: "Elite", boss: "Elite" })).toEqual([]);
+    const since = now;
     expect(check({ alex: "Member", bea: "Elite", boss: "Elite" })).toEqual([]);
 
     const events = check({ alex: "Elite", cara: "Member", boss: "Guild Master" });
@@ -64,6 +65,7 @@ describe("guild history", () => {
       { type: "promote", uuid: "boss", username: "Boss", at: now, by: null, from: "Elite", to: "Guild Master", approximate: true },
       { type: "leave", uuid: "bea", username: "Bea", at: now, by: null, approximate: true }
     ]);
+    expect(loadGuildHistory().since).toBe(since);
     expect(check({ alex: "Member", cara: "Member", boss: "Guild Master" }).at(-1)).toMatchObject({ type: "demote", from: "Elite", to: "Member" });
   });
 

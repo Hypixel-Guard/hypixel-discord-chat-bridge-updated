@@ -169,12 +169,14 @@ async function buildStaffData(guild, history, { refresh = true } = {}) {
       inGuild: inGuild.has(uuid)
     })),
     blacklist: blacklist.map((entry) => ({
+      id: entry.id,
       name: entry.username ?? null,
       discord: discordUser(entry.discordId),
       reason: entry.reason ?? null,
       addedBy: discordUser(entry.addedBy),
       addedAt: entry.addedAt ?? null
     })),
+    historySince: loadGuildHistory().since ?? null,
     history: loadGuildHistory().events.map(({ uuid, username, ...event }) => ({ uuid, name: history.members[uuid]?.username ?? username, ...event })),
     commands: { since: getCommandStats().since, week: commands(7), month: commands(30), all: commands(null) }
   };
@@ -223,8 +225,8 @@ function startWebsiteExport() {
 
   const { staffFile } = config.website;
   if (staffFile) {
-    startWebsiteRequests(path.join(path.dirname(staffFile), "bot.sock"), () => {
-      if (latest) writeStaffData(staffFile, { refresh: false }).catch((error) => console.error(`Unable to update the website's staff data: ${error.message}`));
+    startWebsiteRequests(path.join(path.dirname(staffFile), "bot.sock"), async () => {
+      if (latest) await writeStaffData(staffFile, { refresh: false }).catch((error) => console.error(`Unable to update the website's staff data: ${error.message}`));
     });
   }
 }
