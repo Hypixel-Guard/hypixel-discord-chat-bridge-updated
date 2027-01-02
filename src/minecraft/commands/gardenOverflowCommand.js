@@ -16,6 +16,11 @@ class GardenOverflowCommand extends minecraftCommand {
         name: "username",
         description: "Minecraft username",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -26,10 +31,10 @@ class GardenOverflowCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       player = args[0] || player;
 
-      const { username, garden } = await getLatestProfile(player, { garden: true });
+      const { username, garden } = await getLatestProfile(player, { garden: true, profileName });
       if (!garden) {
         return this.send(`[ERROR] ${username} does not have a garden.`);
       }

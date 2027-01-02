@@ -18,6 +18,11 @@ class FloorCommand extends minecraftCommand {
         name: "username",
         description: "Minecraft username",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -34,7 +39,8 @@ class FloorCommand extends minecraftCommand {
         return this.send("Use the floor as the command, from !f1 to !f7 or !m1 to !m7, like !m7 [username].");
       }
 
-      const { username, profile } = await getLatestProfile(this.getArgs(message)[0] || player);
+      const { args, profileName } = this.getProfileArgs(message);
+      const { username, profile } = await getLatestProfile(args[0] || player, { profileName });
       const [mode, number] = floor;
       const stats = profile?.dungeons?.dungeon_types?.[mode === "m" ? "master_catacombs" : "catacombs"];
       const completions = stats?.tier_completions?.[number] ?? 0;

@@ -15,6 +15,11 @@ class SafariTicketsCommand extends minecraftCommand {
         name: "username",
         description: "Minecraft username",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -25,10 +30,10 @@ class SafariTicketsCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       player = args[0] || player;
 
-      const { username, profile } = await getLatestProfile(player);
+      const { username, profile } = await getLatestProfile(player, { profileName });
 
       // @ts-ignore
       const tickets = profile.safari?.tickets ?? {};

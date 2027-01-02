@@ -16,6 +16,11 @@ class AccessoriesCommand extends minecraftCommand {
         name: "username",
         description: "Minecraft username",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -26,10 +31,10 @@ class AccessoriesCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       player = args[0] ?? player;
 
-      const { profile, username } = await getLatestProfile(player);
+      const { profile, username } = await getLatestProfile(player, { profileName });
 
       if (profile.inventory?.bag_contents?.talisman_bag?.data == undefined && profile.inventory?.inv_contents?.data == null) {
         throw `${username} has Talisman API off.`;

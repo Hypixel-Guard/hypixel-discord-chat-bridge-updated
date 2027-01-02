@@ -78,6 +78,11 @@ class RunsTillClassAverageCommand extends minecraftCommand {
         name: "average",
         description: "Class average to reach, 1 to 50 (50 by default)",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -88,16 +93,16 @@ class RunsTillClassAverageCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const args = this.getArgs(message).filter(Boolean);
+      const { args, profileName } = this.getProfileArgs(message);
       // "!rtca m6" is about the player themselves.
       const username = args[0] && !(args[0].toLowerCase() in FLOOR_XP) ? args.shift() : player;
       const floor = (args[0] ?? "m7").toLowerCase();
       const target = Number(args[1] ?? 50);
       if (!(floor in FLOOR_XP) || !Number.isInteger(target) || target < 1 || target > 50) {
-        return this.send("Usage: !rtca [username] [m1-m7] [class average, 1-50]");
+        return this.send("Usage: !rtca [username] [m1-m7] [class average, 1-50] [profile]");
       }
 
-      const { username: name, profile } = await getLatestProfile(username);
+      const { username: name, profile } = await getLatestProfile(username, { profileName });
       const playerClasses = profile?.dungeons?.player_classes;
       if (!playerClasses) {
         return this.send(`${name} has never played dungeons.`);

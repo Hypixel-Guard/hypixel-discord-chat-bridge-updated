@@ -15,6 +15,11 @@ class CatacombsCommand extends minecraftCommand {
         name: "username",
         description: "Minecraft username",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -25,10 +30,10 @@ class CatacombsCommand extends minecraftCommand {
    * */
   async onCommand(player, message) {
     try {
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       player = args[0] || player;
 
-      const { username, profile } = await getLatestProfile(player);
+      const { username, profile } = await getLatestProfile(player, { profileName });
 
       const experience = profile.leveling?.experience ?? 0;
       const level = experience ? experience / 100 : 0;

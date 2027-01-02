@@ -1,8 +1,33 @@
-const { splitMessage, delay, generateID } = require("./helperFunctions.js");
+const { splitMessage, delay, generateID, titleCase } = require("./helperFunctions.js");
 const { registerRelayOverride } = require("./relayOverrides.js");
 const { cleanText } = require("./filter.js");
 const { suppressRepeatNotice } = require("./repeatNotice.js");
 const config = require("../../config.json");
+
+// Every name Hypixel gives to SkyBlock profiles.
+const PROFILE_NAMES = [
+  "apple",
+  "banana",
+  "blueberry",
+  "coconut",
+  "cucumber",
+  "grapes",
+  "kiwi",
+  "lemon",
+  "lime",
+  "mango",
+  "orange",
+  "papaya",
+  "peach",
+  "pear",
+  "pineapple",
+  "pomegranate",
+  "raspberry",
+  "strawberry",
+  "tomato",
+  "watermelon",
+  "zucchini"
+];
 
 // Minecraft allows 256 characters in chat, and "/gc " counts towards that.
 const MAX_MESSAGE_LENGTH = 256 - "/gc ".length;
@@ -78,6 +103,22 @@ class minecraftCommand {
     args.shift();
 
     return args;
+  }
+
+  /**
+   * Like getArgs, but with the SkyBlock profile taken out, as in "!skills Alex Mango" or "!skills mango" for your own.
+   * Profiles can only have the names Hypixel gives them, so the profile can be anywhere between the other options.
+   * When two words are profile names the last one counts, so a player called Apple can still be looked up.
+   * @param {string} message
+   * @returns {{ args: string[], profileName: string | null }}
+   */
+  getProfileArgs(message) {
+    const args = this.getArgs(message).filter(Boolean);
+    const index = args.findLastIndex((arg) => PROFILE_NAMES.includes(arg.toLowerCase()));
+    if (index === -1) return { args, profileName: null };
+
+    const [name] = args.splice(index, 1);
+    return { args, profileName: titleCase(name) };
   }
 
   /**

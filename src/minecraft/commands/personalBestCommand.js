@@ -23,6 +23,11 @@ class PersonalBestCommand extends minecraftCommand {
         name: "Floor",
         description: "Floor of dungeons (M7, F7, ect)",
         required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
       }
     ];
   }
@@ -34,13 +39,13 @@ class PersonalBestCommand extends minecraftCommand {
   async onCommand(player, message) {
     try {
       // CREDITS: by @dallincotton06 (https://github.com/dallincotton06)
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       player = args[0] || player;
 
-      const { username, profile } = await getLatestProfile(player);
+      const { username, profile } = await getLatestProfile(player, { profileName });
 
-      const floor = (this.getArgs(message)[1] ?? "M7").toLowerCase();
-      const rank = (this.getArgs(message)[2] ?? "S+").toLowerCase();
+      const floor = (args[1] ?? "M7").toLowerCase();
+      const rank = (args[2] ?? "S+").toLowerCase();
       const floors = ["e", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "m1", "m2", "m3", "m4", "m5", "m6", "m7"];
       const ranks = ["", "any", "s", "s+"];
       if (floors.includes(floor) === false) {

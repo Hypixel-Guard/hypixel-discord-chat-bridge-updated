@@ -149,6 +149,8 @@ Run `/help` in Discord for the full list with options, or `/credits` to see who 
 
 Type these in guild chat with the `!` prefix, e.g. `!skills ThyRandomOne`. Most take an optional player name and default to whoever typed them.
 
+SkyBlock commands about a player also take a profile, as in `!skills ThyRandomOne Mango`, or `!skills Mango` for your own. Without one they use the profile the player has selected, and `!coleweight` uses their best one.
+
 - **SkyBlock:** `skyblock`, `level`, `skills`, `overflow`, `catacombs`, `personalbest`, `f1`-`f7` and `m1`-`m7`, `rtca`, `essence`, `slayer`, `networth`, `networthstats`, `truenetworth`, `coins`, `accessories`, `bestiary`, `fairysouls`, `hotm`, `forge`, `coleweight`, `foraging`, `garden`, `gardenoverflow`, `farmingweight`, `jacob`, `chocolatefactory`, `crimsonisle`, `kuudra`, `dojo`, `trophyfish`, `safari`, `tickets`, `obby`, `mayor`, `specialmayor`, `fetchur`
 - **Guild ranks:** `reqs <number>` shows a rank's name and requirements (1 is the rank people join with), `rankcheck` shows a player's rank and what they still need for the next one
 - **Item renders:** `render`, `armor`, `equipment`, `pet`

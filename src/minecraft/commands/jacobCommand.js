@@ -11,7 +11,18 @@ class JacobCommand extends minecraftCommand {
     this.name = "jacob";
     this.aliases = ["jacobs", "jacobcontest", "contest"];
     this.description = "Jacob's Contest Stats of specified user.";
-    this.options = [];
+    this.options = [
+      {
+        name: "username",
+        description: "Minecraft username",
+        required: false
+      },
+      {
+        name: "profile",
+        description: "SkyBlock profile, such as Mango",
+        required: false
+      }
+    ];
   }
 
   /**
@@ -21,10 +32,10 @@ class JacobCommand extends minecraftCommand {
   async onCommand(player, message) {
     try {
       // CREDITS: by @Kathund (https://github.com/Kathund)
-      const args = this.getArgs(message);
+      const { args, profileName } = this.getProfileArgs(message);
       player = args[0] || player;
 
-      const { username, profile } = await getLatestProfile(player);
+      const { username, profile } = await getLatestProfile(player, { profileName });
 
       const jacobData = getJacob(profile);
       if (!jacobData) {
