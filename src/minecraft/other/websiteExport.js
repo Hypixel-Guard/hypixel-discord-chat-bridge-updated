@@ -1,8 +1,13 @@
-// Writes the guild's public data to one file for the guild website (the hypixel-guard-website repository).
-// The website can only read this file, so nothing private (Discord links, inactivity, blacklist) may ever go in it.
+// Writes the data for the guild website (the hypixel-guard-website repository), to two files:
+// - `file` has what everyone may see. Nothing private (Discord links, inactivity, blacklist) may ever go in it.
+// - `staffFile` has what the website only shows to staff who log in with Discord.
 
+const { loadInactivity, isNoticeActive } = require("../../contracts/inactivity.js");
+const { getCommandStats } = require("../../contracts/commandStats.js");
 const { calculateMemberActivity } = require("../../contracts/gexpActivity.js");
 const { populateUsernames, refreshGexpHistory } = require("./gexpTracker.js");
+const { loadBlacklist, findBlacklisted } = require("../../contracts/guildBlacklist.js");
+const { loadLinked } = require("../../contracts/linkedAccounts.js");
 const { titleCaseCamel } = require("../../contracts/helperFunctions.js");
 const { formatAmount } = require("../../contracts/rankRules.js");
 const config = require("../../../config.json");
@@ -22,11 +27,15 @@ function getGuildDays(members) {
   return Object.fromEntries(Object.entries(days).sort(([a], [b]) => a.localeCompare(b)));
 }
 
+/** Hypixel starts its day later than UTC does, so counting back from today would show 0 for everyone for a few hours. */
+function getLatestDay(days) {
+  const latest = Object.keys(days).at(-1);
+  return latest ? new Date(latest) : new Date();
+}
+
 function buildWebsiteData(guild, history) {
   const days = getGuildDays(history.members);
-  // Hypixel starts its day later than UTC does, so counting back from today would show 0 for everyone for a few hours.
-  const latest = Object.keys(days).at(-1);
-  const end = latest ? new Date(latest) : new Date();
+  const end = getLatestDay(days);
   const { requirements = {}, requiredToHave = 0 } = config.minecraft.guildRequirements ?? {};
 
   return {
@@ -48,21 +57,98 @@ function buildWebsiteData(guild, history) {
         joined: member.joined ?? null,
         daily: total(1),
         weekly: total(7),
-        monthly: total(30)
+        monthly: total(30),
+        days: entry?.days ?? {}
       };
     })
   };
 }
 
-async function exportWebsiteData(file = config.website.file) {
-  const { guild, history } = await refreshGexpHistory();
-  await populateUsernames(guild.members, history);
+/** Linked accounts, or none when verification was never used. */
+function getLinked() {
+  try {
+    return loadLinked();
+  } catch (error) {
+    console.error(`The website's staff pages are missing the linked accounts: ${error.message}`);
+    return {};
+  }
+}
 
-  // Renamed into place, so the website never reads a half-written file.
+async function buildStaffData(guild, history) {
+  const server = client.guilds.cache.get(config.discord.bot.serverID);
+  if (!server) throw new Error("the Discord server isn't loaded yet.");
+
+  // Roles and names come from this list, so it has to be complete.
+  const discordMembers = await server.members.fetch();
+  const discordUser = (id) => {
+    if (!id) return null;
+    const member = discordMembers.get(id);
+    return { id, name: member?.user.username ?? null };
+  };
+
+  const end = getLatestDay(getGuildDays(history.members));
+  const required = config.minecraft.gexpTracking?.kickThresholds?.weekly ?? 0;
+  const inactivity = Object.entries(loadInactivity()).filter(([, entry]) => isNoticeActive(entry));
+  const inactive = new Set(inactivity.map(([uuid]) => uuid));
+  const inGuild = new Set(guild.members.map(({ uuid }) => uuid));
+  const blacklist = loadBlacklist();
+  const linked = getLinked();
+  const commands = (days) => getCommandStats({ days }).ranking;
+
+  return {
+    version: 1,
+    updatedAt: history.updatedAt,
+    // Who may open the staff pages. Someone who loses the role is gone from here within the hour.
+    staff: [...discordMembers.filter((member) => member.roles.cache.has(config.discord.commands.commandRole)).keys()],
+    weeklyGexp: required,
+    members: guild.members.map((member) => {
+      const activity = calculateMemberActivity(history.members[member.uuid]?.days, 7, end);
+      return {
+        name: history.members[member.uuid]?.username ?? "Unknown",
+        rank: member.rank ?? "Member",
+        joined: member.joined ?? null,
+        weekly: activity.total,
+        // The same rule as /gexp: without all 7 days recorded, nobody counts as below.
+        status: activity.recordedDays < 7 ? "incomplete" : activity.total < required ? "below" : "met",
+        inactive: inactive.has(member.uuid),
+        discord: discordUser(linked[member.uuid]),
+        blacklisted: Boolean(findBlacklisted({ uuid: member.uuid, discordId: linked[member.uuid] }, blacklist))
+      };
+    }),
+    inactivity: inactivity.map(([uuid, entry]) => ({
+      name: history.members[uuid]?.username ?? null,
+      discord: discordUser(entry.id),
+      reason: entry.reason ?? null,
+      expire: entry.expire ?? null,
+      inGuild: inGuild.has(uuid)
+    })),
+    blacklist: blacklist.map((entry) => ({
+      name: entry.username ?? null,
+      discord: discordUser(entry.discordId),
+      reason: entry.reason ?? null,
+      addedBy: discordUser(entry.addedBy),
+      addedAt: entry.addedAt ?? null
+    })),
+    commands: { since: getCommandStats().since, week: commands(7), month: commands(30), all: commands(null) }
+  };
+}
+
+/** Renamed into place, so the website never reads a half-written file. */
+function writeData(file, data, mode) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temporaryFile = `${file}.tmp`;
-  fs.writeFileSync(temporaryFile, JSON.stringify(buildWebsiteData(guild, history)));
+  fs.rmSync(temporaryFile, { force: true });
+  fs.writeFileSync(temporaryFile, JSON.stringify(data), { mode });
   fs.renameSync(temporaryFile, file);
+}
+
+async function exportWebsiteData({ file, staffFile } = config.website) {
+  const { guild, history } = await refreshGexpHistory();
+  await populateUsernames(guild.members, history);
+  writeData(file, buildWebsiteData(guild, history), 0o644);
+
+  // Only the bot and the file's group may read this one. The website is in that group.
+  if (staffFile) writeData(staffFile, await buildStaffData(guild, history), 0o640);
 }
 
 let started = false;
@@ -77,4 +163,4 @@ function startWebsiteExport() {
   cron.schedule("25 * * * *", run);
 }
 
-module.exports = { buildWebsiteData, exportWebsiteData, startWebsiteExport };
+module.exports = { buildStaffData, buildWebsiteData, exportWebsiteData, startWebsiteExport };
