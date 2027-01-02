@@ -6,7 +6,14 @@ jest.mock(
   "../config.json",
   () => {
     const config = JSON.parse(JSON.stringify(require("../config.example.json")));
-    config.website.competitions = { enabled: true, channel: "1", url: "https://example.com/competition", holders: ["AirVeil", "Duck_"] };
+    config.website.competitions = {
+      enabled: true,
+      channel: "1",
+      url: "https://example.com/competition",
+      holders: ["AirVeil", "Duck_"],
+      sponsorRole: "gold",
+      sponsorMinimum: 1e7
+    };
     return config;
   },
   { virtual: true }
@@ -24,13 +31,13 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 describe("weekly competitions", () => {
   const cwd = process.cwd();
-  let now, players, send, onChange;
+  let roles, now, players, send, onChange;
   const run = () => runCompetition(onChange, { pause: 0 });
   const load = competition.loadCompetition;
   const posts = () => send.mock.calls.flatMap(([{ embeds }]) => embeds.map(({ data }) => data));
   const join = (...names) => names.forEach((name) => competition.joinCompetition({ uuid: name, username: name, discordId: `d-${name}` }));
   const pledge = (name, amount, holder = "AirVeil") => {
-    const { id } = competition.addPledge({ uuid: name, username: name, amount });
+    const { id } = competition.addPledge({ discordId: `d-${name}`, uuid: name, username: name, amount });
     if (holder) competition.receivePledge({ id, holder, staffId: "9" });
     return id;
   };
@@ -50,7 +57,12 @@ describe("weekly competitions", () => {
     send = jest.fn().mockResolvedValue({});
     onChange = jest.fn();
     global.bot = { username: "Bridge" };
-    global.client = { channels: { cache: new Map([["1", { send }]]) } };
+    roles = { add: jest.fn(), remove: jest.fn() };
+    const fetchMember = jest.fn(async () => ({ roles }));
+    global.client = {
+      channels: { cache: new Map([["1", { send }]]) },
+      guilds: { cache: new Map([[require("../config.json").discord.bot.serverID, { members: { fetch: fetchMember } }]]) }
+    };
     players = { a: [100, 0], b: [200, 0], c: [300, 0] };
     hypixel.getGuild.mockImplementation(async () => ({ members: Object.keys(players).map((uuid) => ({ uuid })) }));
     getLatestProfile.mockImplementation(async (uuid) => {
@@ -90,7 +102,8 @@ describe("weekly competitions", () => {
     const { stat, end } = load().current;
     expect(end).toBe(MONDAY + WEEK);
     expect(posts()).toHaveLength(1);
-    expect(onChange).toHaveBeenCalledTimes(1);
+    // Once for the top donor's choice, which nobody got, and once for the new week.
+    expect(onChange).toHaveBeenCalledTimes(2);
 
     // Nothing to do yet, then the hourly update.
     getLatestProfile.mockClear();
@@ -233,6 +246,117 @@ describe("weekly competitions", () => {
   it("picks a stat that wasn't used lately", () => {
     const data = { current: { stat: "combat" }, past: [{ stat: "slayer" }, { stat: "mining" }, { stat: "fishing" }] };
     const picked = new Set(Array.from({ length: 90 }, (_, index) => competition.pickStat(data, () => index / 90)));
-    expect([...picked].sort()).toEqual(["catacombs", "farming", "fishing", "foraging"]);
+    expect([...picked].sort()).toEqual(["catacombs", "farming", "fishing", "foraging", "hunting"]);
+  });
+
+  const DAY = WEEK / 7;
+  const startWeek = async () => {
+    now = MONDAY + 1000;
+    await run();
+    send.mockClear();
+  };
+
+  it("lets the top donor choose, but not win", async () => {
+    join("a", "b", "c");
+    // Another account of a.
+    competition.joinCompetition({ uuid: "alt", username: "alt", discordId: "d-a" });
+    players.alt = [50, 0];
+    await startWeek();
+    pledge("b", "30m");
+    pledge("a", "20m");
+    pledge("a", "20m");
+    now = MONDAY + 6 * DAY - 1000;
+    await run();
+    expect(load().offer).toBeNull();
+
+    now += 2000;
+    pledge("b", "1b"); // Too late for this one.
+    await run();
+    const { options } = load().offer;
+    expect(load().offer).toMatchObject({ username: "a", choice: null });
+    expect(new Set(options).size).toBe(3);
+    expect(options).not.toContain(load().current.stat);
+    expect(send.mock.calls[0][0]).toMatchObject({ content: "<@d-a>", allowedMentions: { users: ["d-a"] } });
+    now += 60 * 60 * 1000;
+    await run();
+    expect(send).toHaveBeenCalledTimes(1);
+
+    expect(() => competition.choosePick({ discordId: "d-b", stat: options[0] })).toThrow(/your turn/);
+    expect(() => competition.choosePick({ discordId: "d-a", stat: "networth" })).toThrow(/one of the options/);
+    competition.choosePick({ discordId: "d-a", stat: options[1] });
+    expect(() => competition.choosePick({ discordId: "d-a", stat: options[0] })).toThrow(/already/);
+
+    now = MONDAY + WEEK + 1000;
+    await run();
+    expect(load()).toMatchObject({ offer: null, lastPicker: "d-a", current: { stat: options[1] } });
+    Object.assign(players, { a: [100, 9000], alt: [50, 8000], b: [200, 10], c: [300, 5] });
+    pledge("a", "900m");
+    now = MONDAY + WEEK + 6 * DAY;
+    await run();
+    // a gave more again, but chose last time. b's coins from after the last choice count now.
+    expect(load().offer.username).toBe("b");
+
+    now = MONDAY + 2 * WEEK;
+    await run();
+    expect(load().past[0].divisions[0].winners.map(({ username }) => username)).toEqual(["b", "c"]);
+    // b didn't choose, so it was random and they can win.
+    expect(load().lastPicker).toBeNull();
+    expect(Object.values(load().current.members).some(({ picker }) => picker)).toBe(false);
+  });
+
+  it("has nobody choose without a real donation", async () => {
+    join("a", "b");
+    await startWeek();
+    pledge("a", "9m");
+    pledge("b", "500m", null);
+    const fake = pledge("c", "400m");
+    now = MONDAY + 6 * DAY;
+    competition.removePledge({ id: fake });
+    await run();
+    expect(load().offer).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+
+    const own = pledge("b", "50m", null);
+    expect(() => competition.receivePledge({ id: own, holder: "Duck_", staffId: "d-b" })).toThrow(/Someone else on staff/);
+  });
+
+  it("takes the choice back when the coins turn out to be missing", async () => {
+    join("a", "b");
+    await startWeek();
+    const id = pledge("a", "50m");
+    now = MONDAY + 6 * DAY;
+    await run();
+    expect(load().offer.username).toBe("a");
+    competition.removePledge({ id });
+    expect(load()).toMatchObject({ offer: null, donations: [] });
+    await run();
+    expect(load().offer).toBeNull();
+  });
+
+  it("gives sponsors a role for 7 days, and keeps them in the top donors", async () => {
+    join("a", "b");
+    await startWeek();
+    pledge("a", "6m");
+    await run();
+    expect(roles.add).not.toHaveBeenCalled();
+    roles.add.mockRejectedValueOnce(new Error("Missing Permissions"));
+    pledge("a", "4m");
+    await run();
+    expect(load().sponsors).toEqual([]);
+    await run();
+    await run();
+    expect(roles.add).toHaveBeenCalledTimes(2);
+    expect(load().sponsors).toEqual(["d-a"]);
+
+    players.b = [200, 10];
+    now = MONDAY + WEEK;
+    await run();
+    expect(posts().find(({ title }) => /results/.test(title)).description).toMatch(/sponsors: \*\*a\*\* \(10.00M\)/);
+    expect(roles.remove).not.toHaveBeenCalled();
+    now += 2000;
+    await run();
+    expect(roles.remove).toHaveBeenCalledWith("gold", expect.any(String));
+    expect(load().sponsors).toEqual([]);
+    expect(competition.describeCompetition()).toMatchObject({ pool: 0, donors: [{ name: "a", amount: 1e7 }] });
   });
 });

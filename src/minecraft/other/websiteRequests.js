@@ -5,7 +5,8 @@
 const HypixelDiscordChatBridgeError = require("../../contracts/errorHandler.js");
 const { addToGuildBlacklist, findBlacklisted, getBlacklistEntry, removeFromGuildBlacklist, setBlacklistReason } = require("../../contracts/guildBlacklist.js");
 const { addInactivityByStaff, endInactivity, endOwnInactivity, submitInactivity } = require("../../contracts/inactivity.js");
-const { addPledge, findPledge, joinCompetition, leaveCompetition, receivePledge, removePledge } = require("../../contracts/competition.js");
+const { STATS, addPledge, choosePick, findPledge, joinCompetition, leaveCompetition, receivePledge, removePledge } = require("../../contracts/competition.js");
+const { announceOffer } = require("./competitionRunner.js");
 const { getUUID, getUsername } = require("../../contracts/API/mowojangAPI.js");
 const { logStaffAction } = require("../../contracts/staffCommandLog.js");
 const { loadLinked } = require("../../contracts/linkedAccounts.js");
@@ -86,12 +87,16 @@ const OWN_ACTIONS = {
   "/competition/join": competitionAction(({ discordId, uuid, username }) => joinCompetition({ discordId, uuid, username })),
   "/competition/leave": competitionAction(({ uuid }) => leaveCompetition(uuid)),
   "/competition/pledge": competitionAction(async ({ discordId, uuid, username, amount }) => {
-    const pledge = addPledge({ uuid, username, amount });
+    const pledge = addPledge({ discordId, uuid, username, amount });
     // So that staff know someone has coins to hand in.
     await logStaffAction(
       { client, user: { id: discordId } },
       { name: "competition pledge (website)", input: `${pledge.amount.toLocaleString("en-CA")} coins`, status: "success" }
     );
+  }),
+  "/competition/pick": competitionAction(async ({ discordId, stat }) => {
+    const offer = choosePick({ discordId, stat });
+    await announceOffer(offer).catch((error) => console.error(`Unable to post that ${STATS[offer.choice].name} was chosen: ${error.message}`));
   }),
   "/competition/unpledge": competitionAction(({ uuid, id }) => removePledge({ id, uuid })),
   "/inactivity": addOwnInactivity,

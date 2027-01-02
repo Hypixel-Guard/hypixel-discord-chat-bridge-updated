@@ -6,6 +6,12 @@
 // - `next`: the same for the coming week, only while the bot is changing from one week to the next.
 // - `pledges`: coins for the prize pool, { id, uuid, username, amount, at, received }. Only received ones count.
 // - `past`: the results, newest first.
+// - `donations`: every pledge that was handed in, { id, discordId, uuid, username, amount, at }. These stay after the pool is paid out.
+// - `offer`: the top donor's choice for the next week, { discordId, uuid, username, options, choice }.
+// - `pickFrom`: donations from this time on count for the next choice. `lastPicker`: who chose the last one.
+// - `sponsors`: the Discord ids of who has the sponsor role from the bot.
+//
+// Whoever chooses the stat can't win prizes in that week, so they can't pick what they're best at and win their coins back.
 
 const HypixelDiscordChatBridgeError = require("./errorHandler.js");
 const config = require("../../config.json");
@@ -18,6 +24,10 @@ const PRIZES = [60, 30, 10];
 const MIN_ENTRANTS = 2;
 const MIN_FOR_DIVISIONS = 6;
 const MAX_PAST = 20;
+const PICK_MS = 24 * HOUR_MS;
+const WEEK_MS = 7 * 24 * HOUR_MS;
+const PICK_OPTIONS = 3;
+const MAX_TOP_DONORS = 10;
 const MAX_OPEN_PLEDGES = 3;
 const MIN_PLEDGE = 1e6;
 const MAX_PLEDGE = 1e11;
@@ -39,7 +49,8 @@ const STATS = {
   mining: skill("Mining"),
   farming: skill("Farming"),
   foraging: skill("Foraging"),
-  fishing: skill("Fishing")
+  fishing: skill("Fishing"),
+  hunting: skill("Hunting")
 };
 
 const refuse = (message) => {
@@ -61,7 +72,20 @@ function getNextStart(now = Date.now()) {
 
 function loadCompetition() {
   const data = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, "utf8")) : {};
-  return { entrants: {}, startsAt: getNextStart(), current: null, next: null, pledges: [], past: [], ...data };
+  return {
+    entrants: {},
+    startsAt: getNextStart(),
+    current: null,
+    next: null,
+    pledges: [],
+    past: [],
+    donations: [],
+    offer: null,
+    pickFrom: 0,
+    lastPicker: null,
+    sponsors: [],
+    ...data
+  };
 }
 
 function saveCompetition(data) {
@@ -105,13 +129,13 @@ function parseCoins(text) {
   return amount;
 }
 
-function addPledge({ uuid, username, amount }) {
+function addPledge({ discordId, uuid, username, amount }) {
   const coins = parseCoins(amount);
   return updateCompetition(({ pledges }) => {
     if (pledges.filter((pledge) => pledge.uuid === uuid && !pledge.received).length >= MAX_OPEN_PLEDGES) {
       refuse("You have 3 pledges waiting already. Hand those in first, or cancel one.");
     }
-    const pledge = { id: randomUUID(), uuid, username, amount: coins, at: Date.now(), received: null };
+    const pledge = { id: randomUUID(), discordId, uuid, username, amount: coins, at: Date.now(), received: null };
     pledges.push(pledge);
     return pledge;
   });
@@ -128,6 +152,10 @@ function removePledge({ id, uuid }) {
     if (uuid && pledge.uuid !== uuid) refuse("That isn't your pledge.");
     if (uuid && pledge.received) refuse("Those coins were already handed in. Please ask staff.");
     data.pledges = data.pledges.filter((other) => other !== pledge);
+    if (!pledge.received) return;
+    // The coins weren't there after all, so they don't get anything for them either.
+    data.donations = data.donations.filter((donation) => donation.id !== id);
+    if (data.offer?.discordId === pledge.discordId) data.offer = null;
   });
 }
 
@@ -138,15 +166,71 @@ function receivePledge({ id, holder, staffId }) {
   updateCompetition((data) => {
     const pledge = findPledge(id, data);
     if (pledge.received) refuse("Those coins were already handed in.");
+    if (pledge.discordId === staffId) refuse("Someone else on staff has to confirm your own coins.");
     pledge.received = { holder, by: staffId, at: Date.now() };
+    const { discordId, uuid, username, amount } = pledge;
+    data.donations.push({ id, discordId, uuid, username, amount, at: Date.now() });
   });
 }
 
-/** A random stat that wasn't used in the last 3 weeks. */
-function pickStat({ current, past }, random = Math.random) {
+/** Random stats that weren't used in the last 3 weeks. */
+function pickStats({ current, past }, count, random = Math.random) {
   const recent = [current, ...past].filter(Boolean).map(({ stat }) => stat);
   const choices = Object.keys(STATS).filter((stat) => !recent.slice(0, 3).includes(stat));
-  return choices[Math.floor(random() * choices.length)];
+  return Array.from({ length: count }, () => choices.splice(Math.floor(random() * choices.length), 1)[0]);
+}
+
+const pickStat = (data, random) => pickStats(data, 1, random)[0];
+
+/** What each donor gave, the most first, and who gave it first when it's the same. `key` is what makes them the same donor. */
+function rankDonors(donations, key) {
+  const donors = new Map();
+  for (const donation of donations) {
+    const donor = donors.get(donation[key]) ?? { discordId: donation.discordId, amount: 0 };
+    donors.set(donation[key], Object.assign(donor, { uuid: donation.uuid, username: donation.username, amount: donor.amount + donation.amount }));
+  }
+  return [...donors.values()].sort((a, b) => b.amount - a.amount);
+}
+
+const getSponsorMinimum = () => config.website?.competitions?.sponsorMinimum ?? 1e7;
+
+/** A day before the next week, so everyone hears the stat at the same time and can prepare for it. */
+const getPickTime = ({ startsAt }) => startsAt - PICK_MS;
+const isPickDue = (data) => !data.offer && !data.next && data.pickFrom < getPickTime(data) && Date.now() >= getPickTime(data) && Date.now() < data.startsAt;
+
+/** Lets the top donor since the last time choose between 3 random stats. Not the same person twice in a row. */
+function offerPick(data, inGuild) {
+  const cutoff = getPickTime(data);
+  const donations = data.donations.filter(({ at }) => at >= data.pickFrom && at < cutoff);
+  const donor = rankDonors(donations, "discordId").find(
+    ({ discordId, uuid, amount }) => amount >= getSponsorMinimum() && discordId !== data.lastPicker && inGuild.has(uuid)
+  );
+  data.pickFrom = cutoff;
+  if (!donor) return null;
+
+  const { discordId, uuid, username } = donor;
+  data.offer = { discordId, uuid, username, options: pickStats(data, PICK_OPTIONS), choice: null };
+  return data.offer;
+}
+
+function choosePick({ discordId, stat }) {
+  return updateCompetition((data) => {
+    const { offer } = data;
+    if (offer?.discordId !== discordId) refuse("It isn't your turn to choose the stat.");
+    if (offer.choice) refuse("You already chose the stat.");
+    if (data.next || Date.now() >= data.startsAt) refuse("You're too late, the new week is starting.");
+    if (!offer.options.includes(stat)) refuse("Please choose one of the options.");
+    offer.choice = stat;
+    return offer;
+  });
+}
+
+/** Who gave enough in the last 7 days for the sponsor role. */
+function getSponsors({ donations }) {
+  const recent = donations.filter(({ at }) => Date.now() - at < WEEK_MS);
+  return rankDonors(recent, "discordId")
+    .filter(({ amount }) => amount >= getSponsorMinimum())
+    .map(({ discordId }) => discordId);
 }
 
 /** The stat and SkyBlock level in a profile, with null for what the API doesn't show. */
@@ -167,8 +251,9 @@ function getStandings({ members }) {
   const divisions = [1, 2].map((number) => {
     const list = Object.entries(members)
       .filter(([, member]) => member.division === number)
-      .map(([uuid, { username, level, start, latest }]) => ({
+      .map(([uuid, { username, level, start, latest, picker = false }]) => ({
         uuid,
+        picker,
         username,
         level,
         gain: start === null || latest === null ? null : Number(Math.max(latest - start, 0).toFixed(2))
@@ -181,11 +266,12 @@ function getStandings({ members }) {
 
 /**
  * The top 3 of each division with their prize. The pool is shared equally between the divisions, and then 60/30/10.
- * Prizes without a winner go to the others, so the whole pool is always given out. Someone who gained nothing can't win.
+ * Prizes without a winner go to the others, so the whole pool is always given out. Someone who gained nothing can't win,
+ * and neither can who chose the stat.
  */
 function getWinners(competition, pool) {
   const divisions = getStandings(competition)
-    .map(({ number, members }) => ({ number, winners: members.filter(({ gain }) => gain > 0).slice(0, PRIZES.length) }))
+    .map(({ number, members }) => ({ number, winners: members.filter(({ gain, picker }) => gain > 0 && !picker).slice(0, PRIZES.length) }))
     .filter(({ winners }) => winners.length > 0);
 
   return divisions.map(({ number, winners }) => {
@@ -215,7 +301,8 @@ function changeWeek(data) {
 
   if (current) {
     const divisions = getWinners(current, pool);
-    result = { stat: current.stat, start: current.start, end: next.start, pool, held: getHeldCoins(received), divisions };
+    const sponsors = rankDonors(received, "uuid").map(({ username, amount }) => ({ username, amount }));
+    result = { stat: current.stat, start: current.start, end: next.start, pool, held: getHeldCoins(received), sponsors, divisions };
     data.past = [result, ...data.past].slice(0, MAX_PAST);
     // Without a winner the coins stay in the pool for the next week.
     if (divisions.length > 0) data.pledges = data.pledges.filter((pledge) => !pledge.received);
@@ -225,6 +312,11 @@ function changeWeek(data) {
   assignDivisions(next.members);
   data.current = Object.keys(next.members).length >= MIN_ENTRANTS ? next : null;
   data.startsAt = next.end;
+  // When too few members take part, the choice stays for the week after.
+  if (data.current) {
+    data.lastPicker = data.offer?.choice ? data.offer.discordId : null;
+    data.offer = null;
+  }
   data.next = null;
   return { result, started: data.current };
 }
@@ -233,12 +325,24 @@ function changeWeek(data) {
 function describeCompetition() {
   if (!config.website?.competitions?.enabled) return null;
 
-  const { entrants, startsAt, current, pledges, past } = loadCompetition();
+  const data = loadCompetition();
+  const { entrants, startsAt, current, pledges, past, donations, offer } = data;
   const describeStat = (stat) => ({ stat: STATS[stat]?.name ?? stat, unit: STATS[stat]?.unit ?? "" });
   return {
     startsAt,
     holders: getHolders(),
     prizes: PRIZES,
+    sponsorMinimum: getSponsorMinimum(),
+    picksAt: getPickTime(data),
+    offer: offer && {
+      uuid: offer.uuid,
+      name: offer.username,
+      options: offer.options.map((stat) => ({ id: stat, name: STATS[stat].name })),
+      choice: offer.choice && STATS[offer.choice].name
+    },
+    donors: rankDonors(donations, "uuid")
+      .slice(0, MAX_TOP_DONORS)
+      .map(({ uuid, username, amount }) => ({ uuid, name: username, amount })),
     entrants: Object.entries(entrants).map(([uuid, { username }]) => ({ uuid, name: username })),
     current: current && {
       ...describeStat(current.stat),
@@ -248,7 +352,7 @@ function describeCompetition() {
       divisions: getStandings(current).map(({ number, members }) => ({
         number,
         minLevel: Math.floor(Math.min(...members.map(({ level }) => level ?? 0))),
-        members: members.map(({ uuid, username, gain }) => ({ uuid, name: username, gain }))
+        members: members.map(({ uuid, username, gain, picker }) => ({ uuid, name: username, gain, picker }))
       }))
     },
     pool: sumPledges(pledges.filter((pledge) => pledge.received)),
@@ -269,15 +373,19 @@ module.exports = {
   addPledge,
   assignDivisions,
   changeWeek,
+  choosePick,
   describeCompetition,
   findPledge,
   getNextStart,
+  getSponsors,
   getStandings,
   getWinners,
+  isPickDue,
   joinCompetition,
   leaveCompetition,
   loadCompetition,
   measure,
+  offerPick,
   parseCoins,
   pickStat,
   receivePledge,

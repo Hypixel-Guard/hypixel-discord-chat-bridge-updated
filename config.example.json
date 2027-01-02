@@ -138,7 +138,9 @@
       "enabled": true,
       "channel": "",
       "url": "",
-      "holders": ["AirVeil", "ducksterr_", "paradox_64"]
+      "holders": ["AirVeil", "ducksterr_", "paradox_64"],
+      "sponsorRole": "",
+      "sponsorMinimum": 10000000
     }
   },
   "verification": {
