@@ -21,6 +21,8 @@ jest.mock(
 jest.mock("../src/contracts/API/HypixelRebornAPI.js", () => ({ getGuild: jest.fn() }));
 jest.mock("../API/functions/getLatestProfile.js", () => ({ getLatestProfile: jest.fn() }));
 
+jest.mock("../API/stats/bestiary.js", () => ({ getBestiary: (profile) => ({ familyTiers: profile.bestiary.kills.zombie }) }));
+
 const competition = require("../src/contracts/competition.js");
 const hypixel = require("../src/contracts/API/HypixelRebornAPI.js");
 const { getLatestProfile } = require("../API/functions/getLatestProfile.js");
@@ -44,7 +46,9 @@ describe("weekly competitions", () => {
   // Every stat goes up by the same, so it doesn't matter which one is picked.
   const profile = (level, xp) => ({
     leveling: { experience: (level + xp / 1000) * 100 },
-    dungeons: { dungeon_types: { catacombs: { experience: xp } } },
+    dungeons: { secrets: xp, dungeon_types: { catacombs: { experience: xp } } },
+    player_stats: { items_fished: { trophy_fish: xp } },
+    bestiary: { kills: { zombie: xp } },
     slayer: { slayer_bosses: { zombie: { xp } } },
     player_data: { experience: Object.fromEntries(["COMBAT", "MINING", "FARMING", "FORAGING", "FISHING", "HUNTING"].map((name) => [`SKILL_${name}`, 1e6 + xp])) }
   });
@@ -208,9 +212,9 @@ describe("weekly competitions", () => {
   });
 
   it("splits larger groups by what they have of the stat, and boosts who has less", () => {
-    const week = (starts) => {
+    const week = (starts, stat = "mining") => {
       const members = Object.fromEntries(starts.map((start, index) => [`p${index}`, { username: `p${index}`, start, latest: start === null ? null : start + 1000 }]));
-      competition.assignDivisions(members);
+      competition.assignDivisions({ stat, members });
       return { members };
     };
     const describe = (starts) => competition.getStandings(week(starts)).map(({ members }) => members.map(({ start, score }) => [start, score]));
@@ -234,6 +238,7 @@ describe("weekly competitions", () => {
         [1e6, 1000]
       ]
     ]);
+    expect(competition.getStandings(week([10, 40], "bestiary"))[0].members.map(({ boost }) => boost)).toEqual([1, 1]);
     expect(describe([0, 0])).toEqual([
       [
         [0, 1000],
@@ -249,8 +254,36 @@ describe("weekly competitions", () => {
 
   it("knows a beginner from someone with a hidden API", () => {
     const profile = { player_data: { experience: { SKILL_MINING: 5 } }, slayer: { slayer_bosses: {} } };
-    expect(["mining", "fishing", "slayer", "catacombs"].map((stat) => competition.measure(profile, stat))).toEqual([5, 0, 0, null]);
+    expect(["mining", "fishing", "slayer", "catacombs", "trophies", "secrets"].map((stat) => competition.measure(profile, stat))).toEqual([5, 0, 0, null, null, null]);
+    const fisher = { player_stats: { items_fished: { trophy_fish: 7, trophy_frog: 3 } }, dungeons: { secrets: 12 } };
+    expect(["trophies", "secrets"].map((stat) => competition.measure(fisher, stat))).toEqual([10, 12]);
+    expect(competition.measure({ player_stats: {} }, "trophies")).toBe(0);
     expect(competition.measure(undefined, "mining")).toBeNull();
+  });
+
+  it("logs every stat of the week without names", async () => {
+    join("a", "b");
+    await startWeek();
+    fs.writeFileSync("data/memberStats.json", JSON.stringify({ a: { "2027-01-04": { level: 99, networth: 5e9 }, "2027-01-05": { bedwars: 3 } } }));
+    for (const xp of [500, 500, 900]) {
+      players.a = [100, xp];
+      now += 60 * 60 * 1000;
+      await run();
+    }
+    now = MONDAY + WEEK;
+    await run();
+    now = MONDAY + 2 * WEEK;
+    await run();
+
+    const text = fs.readFileSync("data/competitionLog.json", "utf8");
+    expect(text).not.toMatch(/"a"|d-a|username/);
+    const [first, second] = JSON.parse(text);
+    expect(first.players[0]).toMatchObject({ player: 1, level: 99, networth: 5e9, stats: { secrets: [0, 900, 2], mining: [1e6, 1e6 + 900, 2] } });
+    expect(Object.keys(first.players[0].stats).sort()).toEqual(Object.keys(competition.STATS).sort());
+    expect(second.players.map(({ player, stats }) => [player, stats.secrets])).toEqual([
+      [1, [900, 900, 0]],
+      [2, [0, 0, 0]]
+    ]);
   });
 
   it("reads coins, and only takes real amounts", () => {
@@ -274,7 +307,7 @@ describe("weekly competitions", () => {
   it("draws anything but last week's stat and the banned ones", () => {
     const data = { current: { stat: "combat" }, past: [{ stat: "slayer" }], bans: [{ stat: "fishing" }, { stat: "mining" }] };
     const draw = (data) => [...new Set(Array.from({ length: 90 }, (_, index) => competition.pickStat(data, () => index / 90)))].sort();
-    expect(draw(data)).toEqual(["catacombs", "farming", "foraging", "hunting", "slayer"]);
+    expect(draw(data)).toEqual(["bestiary", "catacombs", "farming", "foraging", "hunting", "secrets", "slayer", "trophies"]);
     expect(draw({ ...data, current: null })).not.toContain("slayer");
   });
 
@@ -307,7 +340,7 @@ describe("weekly competitions", () => {
     expect(() => ban("c", stats[0])).toThrow(/already out/);
     ["c", "d", "e"].forEach((name, index) => ban(name, stats[index + 1]));
     expect(() => ban("f", stats[4])).toThrow(/All bans/);
-    expect(competition.describeCompetition()).toMatchObject({ banners: [], options: [{}, {}, {}] });
+    expect(competition.describeCompetition()).toMatchObject({ banners: [], options: stats.slice(4).map(() => ({})) });
 
     now = MONDAY + WEEK;
     expect(() => ban("f", stats[4])).toThrow(/too late/);

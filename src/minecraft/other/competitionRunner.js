@@ -8,8 +8,11 @@ const { isSkyblockApiError } = require("../../contracts/rankRules.js");
 const { formatNumber } = require("../../contracts/helperFunctions.js");
 const { Embed } = require("../../contracts/embedHandler.js");
 const config = require("../../../config.json");
+const { loadMemberStats } = require("./statTracker.js");
 const cron = require("node-cron");
+const fs = require("fs");
 
+const LOG_FILE = "data/competitionLog.json";
 const UPDATE_MS = 55 * 60 * 1000;
 // One request to Hypixel for each member. The change of weeks goes faster, so that everyone starts at about the same time.
 const UPDATE_PAUSE_MS = 10000;
@@ -32,16 +35,46 @@ async function fetchProfiles(uuid) {
   }
 }
 
+/** Keeps [start, latest, hours with progress] of every stat, not only this week's, to see how much faster stronger players are. */
+function updateLog(member, profile) {
+  member.log ??= {};
+  for (const stat of Object.keys(STATS)) {
+    const value = measure(profile, stat);
+    if (value === null) continue;
+    const entry = (member.log[stat] ??= [value, value, 0]);
+    if (value > entry[1]) {
+      entry[1] = value;
+      entry[2]++;
+    }
+  }
+}
+
+/** Adds the running week to the log, for tuning the boost. It has numbers in place of names, so it can be shared. */
+function saveLog(data) {
+  const { stat, start, end, members } = data.current;
+  const memberStats = loadMemberStats();
+  const players = Object.entries(members).map(([uuid, { division, boost, start, latest, log }]) => {
+    data.logIds[uuid] ??= Object.keys(data.logIds).length + 1;
+    const saved = Object.values(memberStats[uuid] ?? {});
+    const getLast = (key) => saved.findLast((day) => day[key] !== undefined)?.[key] ?? null;
+    return { player: data.logIds[uuid], division, boost, start, latest, level: getLast("level"), networth: getLast("networth"), stats: log ?? {} };
+  });
+  const weeks = fs.existsSync(LOG_FILE) ? JSON.parse(fs.readFileSync(LOG_FILE, "utf8")) : [];
+  weeks.push({ stat, start, end, maxBoost: getMaxBoost(stat), players });
+  fs.writeFileSync(LOG_FILE, JSON.stringify(weeks));
+}
+
 /** Updates one member's progress. It stays on the profile they started with, so switching to another one is no progress. */
 function updateMember(member, stat, profiles) {
   if (member.start === null) {
     // The first time their API shows it is where they start.
     const value = measure(profiles.get(profiles.bestId), stat);
     Object.assign(member, { profileId: profiles.bestId, start: value, latest: value });
-    return;
   }
   const value = measure(profiles.get(member.profileId), stat);
   if (value !== null) member.latest = value;
+  // Until the stat shows, they may still be on any profile.
+  if (member.start !== null) updateLog(member, profiles.get(member.profileId));
 }
 
 async function getGuildMembers() {
@@ -118,6 +151,12 @@ async function startNextWeek(pause = CHANGE_PAUSE_MS) {
     for (const uuid of failed) {
       if (data.entrants[uuid]) addMember(data, uuid);
     }
+    // The log is only for later, so a problem with it can't stop the week.
+    try {
+      if (data.current) saveLog(data);
+    } catch (error) {
+      console.error(`Unable to save the competition's log: ${error.message}`);
+    }
     return changeWeek(data);
   });
   await announce(news).catch((error) => console.error(`Unable to post about the competition: ${error?.message ?? error}`));
@@ -152,10 +191,12 @@ const getLink = () => (config.website.competitions.url ? `Go to ${config.website
 
 function buildStart({ stat, end, members }) {
   const entrants = Object.keys(members).length;
+  const maxBoost = getMaxBoost(stat);
+  const boost = maxBoost > 1 ? ` Who starts with less gets a boost of up to ${maxBoost}x.` : "";
   return new Embed()
     .setTitle(`New competition: ${STATS[stat].name}`)
     .setDescription(
-      `Gain the most before <t:${Math.floor(end / 1000)}:F>. ${entrants} members are taking part. Who starts with less gets a boost of up to ${getMaxBoost()}x.\n\nWant in next week, or to add to the prize pool? ${getLink()}`
+      `Gain the most before <t:${Math.floor(end / 1000)}:F>. ${entrants} members are taking part.${boost}\n\nWant in next week, or to add to the prize pool? ${getLink()}`
     );
 }
 

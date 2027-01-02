@@ -18,7 +18,8 @@ function formatBestiaryMobs(mobs) {
       name: mob.name.replace(/§./g, ""),
       cap: mob.cap,
       mobs: mob.mobs,
-      bracket: mob.bracket
+      bracket: mob.bracket,
+      bracketType: mob.bracketType
     });
   }
 
@@ -43,7 +44,7 @@ async function getBestiaryConstants() {
   }
 
   /** @type {BestiaryConstants} */
-  const output = { brackets: bestiary.brackets, islands: {} };
+  const output = { brackets: bestiary.brackets, bracketSets: bestiary.bracketSets ?? {}, islands: {} };
   for (const [islandId, islandData] of Object.entries(bestiary).filter(([key]) => key !== "brackets")) {
     // Skip non-island entries (e.g. "bracketSets") that have no mobs list
     if (islandData.hasSubcategories !== true && !Array.isArray(islandData.mobs)) {

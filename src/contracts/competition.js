@@ -1,7 +1,8 @@
 // The weekly guild competitions, kept in data/competition.json:
 // - `entrants`: who takes part, { [uuid]: { username, discordId } }. They're in every week until they leave.
 // - `startsAt`: when the next week starts, in milliseconds.
-// - `current`: the running one, { stat, start, end, members: { [uuid]: { username, profileId, start, latest, division, boost } } }.
+// - `current`: the running one. Each member also has a `log` for data/competitionLog.json.
+//   { stat, start, end, members: { [uuid]: { username, profileId, start, latest, division, boost } } }.
 //   `start` and `latest` are values of the stat, and null while someone's API doesn't show it.
 // - `next`: the same for the coming week, only while the bot is changing from one week to the next.
 // - `pledges`: coins for the prize pool, { id, uuid, username, amount, at, received }. Only received ones count.
@@ -9,9 +10,11 @@
 // - `donations`: every pledge that was handed in, { id, discordId, uuid, username, amount, at }. These stay after the pool is paid out.
 // - `bans`: stats the sponsors took out of the next draw, { discordId, uuid, username, stat }.
 // - `bansFrom`: donations from this time on count for a ban in this draw, so one donation is never good for two.
+// - `logIds`: the number each member has in the log.
 // - `sponsors`: the Discord ids of who has the sponsor role from the bot.
 
 const HypixelDiscordChatBridgeError = require("./errorHandler.js");
+const { getBestiary } = require("../../API/stats/bestiary.js");
 const config = require("../../config.json");
 const { randomUUID } = require("crypto");
 const fs = require("fs");
@@ -23,7 +26,7 @@ const MIN_ENTRANTS = 2;
 const MIN_FOR_DIVISIONS = 6;
 const MAX_PAST = 20;
 const WEEK_MS = 7 * 24 * HOUR_MS;
-// The draw always has at least 3 stats left: 8 without last week's, minus these.
+// How many stats sponsors can take out of each draw.
 const MAX_BANS = 4;
 const MAX_TOP_DONORS = 10;
 const MAX_OPEN_PLEDGES = 3;
@@ -47,7 +50,18 @@ const STATS = {
   farming: skill("Farming"),
   foraging: skill("Foraging"),
   fishing: skill("Fishing"),
-  hunting: skill("Hunting")
+  hunting: skill("Hunting"),
+  secrets: { name: "Dungeon secrets", unit: "secrets", getValue: (profile) => getXp(profile.dungeons, "secrets") },
+  trophies: {
+    name: "Trophy fish and frogs",
+    unit: "caught",
+    getValue: (profile) => {
+      const fished = profile.player_stats?.items_fished;
+      return profile.player_stats ? (fished?.trophy_fish ?? 0) + (fished?.trophy_frog ?? 0) : undefined;
+    }
+  },
+  // Without a boost, as the first tiers of a mob take far fewer kills, so who has less is already faster.
+  bestiary: { name: "Bestiary tiers", unit: "tiers", boost: false, getValue: (profile) => (profile.bestiary ? getBestiary(profile)?.familyTiers : undefined) }
 };
 
 const refuse = (message) => {
@@ -80,6 +94,7 @@ function loadCompetition() {
     bans: [],
     bansFrom: 0,
     sponsors: [],
+    logIds: {},
     ...data
   };
 }
@@ -226,14 +241,14 @@ function measure(profile, stat) {
   return Number.isFinite(value) ? value : null;
 }
 
-const getMaxBoost = () => Math.max(config.website?.competitions?.maxBoost ?? 2, 1);
+const getMaxBoost = (stat) => (STATS[stat]?.boost === false ? 1 : Math.max(config.website?.competitions?.maxBoost ?? 2, 1));
 
 /**
  * Puts the half with the most of the stat in division 1, and small groups together. Who has less than the top of their
  * division gets a boost, as it's slower with worse gear. Both go by what someone has in total, because that never goes down,
  * so nobody can look weaker than they are. Whoever hides it is in division 1, without a boost.
  */
-function assignDivisions(members) {
+function assignDivisions({ stat, members }) {
   const sorted = Object.values(members)
     .filter(({ start }) => start !== null)
     .sort((a, b) => b.start - a.start);
@@ -242,7 +257,7 @@ function assignDivisions(members) {
   for (const [index, division] of [sorted.slice(0, first), sorted.slice(first)].entries()) {
     for (const member of division) {
       // Dividing by 0 gives infinity, so who starts from nothing gets the full boost. Nobody does when the top has nothing either.
-      const boost = division[0].start > 0 ? Math.min(Math.sqrt(division[0].start / member.start), getMaxBoost()) : 1;
+      const boost = division[0].start > 0 ? Math.min(Math.sqrt(division[0].start / member.start), getMaxBoost(stat)) : 1;
       Object.assign(member, { division: index + 1, boost: Number(boost.toFixed(2)) });
     }
   }
@@ -314,7 +329,7 @@ function changeWeek(data) {
   }
 
   delete next.checked;
-  assignDivisions(next.members);
+  assignDivisions(next);
   data.current = Object.keys(next.members).length >= MIN_ENTRANTS ? next : null;
   data.startsAt = next.end;
   // When too few members take part, the bans stay for the next draw.
@@ -339,7 +354,6 @@ function describeCompetition() {
     holders: getHolders(),
     prizes: PRIZES,
     sponsorMinimum: getSponsorMinimum(),
-    maxBoost: getMaxBoost(),
     maxBans: MAX_BANS,
     options: getOptions(data).map((stat) => ({ id: stat, name: STATS[stat].name })),
     bans: bans.map(({ uuid, username, stat }) => ({ uuid, name: username, stat: STATS[stat].name })),
@@ -353,6 +367,7 @@ function describeCompetition() {
       ...describeStat(current.stat),
       start: current.start,
       end: current.end,
+      maxBoost: getMaxBoost(current.stat),
       updatedAt: current.updatedAt ?? current.start,
       divisions: getStandings(current).map(({ number, members }) => ({
         number,

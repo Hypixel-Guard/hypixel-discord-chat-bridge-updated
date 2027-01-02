@@ -8,11 +8,19 @@ const { getBestiaryConstants } = require("../constants/bestiary.js");
 
 /** @type {Partial<BestiaryConstants | null>} */
 let BESTIARY_CONSTANTS = {};
+const UPDATE_MS = 1000 * 60 * 60 * 12;
+const RETRY_MS = 1000 * 60 * 10;
 async function updateConstants() {
-  BESTIARY_CONSTANTS = await getBestiaryConstants();
+  let next = UPDATE_MS;
+  try {
+    BESTIARY_CONSTANTS = (await getBestiaryConstants()) ?? BESTIARY_CONSTANTS;
+  } catch (error) {
+    console.error(`Unable to load the bestiary's mobs: ${/** @type {Error} */ (error).message}`);
+    next = RETRY_MS;
+  }
+  setTimeout(updateConstants, next).unref();
 }
 
-setInterval(updateConstants, 1000 * 60 * 60 * 12);
 updateConstants();
 
 /**
@@ -26,7 +34,9 @@ function formatMobs(bestiary, categoryMobs) {
 
   const result = [];
   for (const mob of categoryMobs) {
-    const mobBracket = BESTIARY_CONSTANTS.brackets[mob.bracket];
+    // Some mobs, such as the critters, have their own table.
+    // @ts-ignore
+    const mobBracket = (BESTIARY_CONSTANTS.bracketSets?.[mob.bracketType] ?? BESTIARY_CONSTANTS.brackets)[mob.bracket];
 
     const totalKills = bestiary ? mob.mobs.reduce((a, b) => a + (bestiary?.kills?.[b] || 0), 0) : 0;
     const nextTierKills = mobBracket.find((tier) => totalKills < tier && tier <= mob.cap);
@@ -51,7 +61,7 @@ function formatMobs(bestiary, categoryMobs) {
  * @returns {Bestiary | null}
  */
 function getBestiary(profile) {
-  if (!BESTIARY_CONSTANTS) {
+  if (!BESTIARY_CONSTANTS?.islands) {
     return null;
   }
 
