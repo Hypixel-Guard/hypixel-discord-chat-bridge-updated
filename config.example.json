@@ -140,7 +140,8 @@
       "url": "",
       "holders": ["AirVeil", "ducksterr_", "paradox_64"],
       "sponsorRole": "",
-      "sponsorMinimum": 10000000
+      "sponsorMinimum": 10000000,
+      "maxBoost": 2
     }
   },
   "verification": {

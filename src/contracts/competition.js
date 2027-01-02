@@ -1,7 +1,7 @@
 // The weekly guild competitions, kept in data/competition.json:
 // - `entrants`: who takes part, { [uuid]: { username, discordId } }. They're in every week until they leave.
 // - `startsAt`: when the next week starts, in milliseconds.
-// - `current`: the running one, { stat, start, end, members: { [uuid]: { username, profileId, level, start, latest, division } } }.
+// - `current`: the running one, { stat, start, end, members: { [uuid]: { username, profileId, start, latest, division, boost } } }.
 //   `start` and `latest` are values of the stat, and null while someone's API doesn't show it.
 // - `next`: the same for the coming week, only while the bot is changing from one week to the next.
 // - `pledges`: coins for the prize pool, { id, uuid, username, amount, at, received }. Only received ones count.
@@ -30,14 +30,13 @@ const MAX_OPEN_PLEDGES = 3;
 const MIN_PLEDGE = 1e6;
 const MAX_PLEDGE = 1e11;
 
-const skill = (name) => ({ name: `${name} XP`, unit: "XP", getValue: (profile) => profile.player_data?.experience?.[`SKILL_${name.toUpperCase()}`] });
-
-// For the divisions.
-const getSkyblockLevel = (profile) => profile.leveling?.experience / 100;
+// Who never did something has 0, which isn't the same as a hidden API.
+const getXp = (section, key) => (section ? section[key] ?? 0 : undefined);
+const skill = (name) => ({ name: `${name} XP`, unit: "XP", getValue: (profile) => getXp(profile.player_data?.experience, `SKILL_${name.toUpperCase()}`) });
 
 // Only things that have to be earned. Networth would just be a trade away. Each gives undefined when the API doesn't show it.
 const STATS = {
-  catacombs: { name: "Catacombs XP", unit: "XP", getValue: (profile) => profile.dungeons?.dungeon_types?.catacombs?.experience },
+  catacombs: { name: "Catacombs XP", unit: "XP", getValue: (profile) => getXp(profile.dungeons?.dungeon_types?.catacombs, "experience") },
   slayer: {
     name: "Slayer XP",
     unit: "XP",
@@ -221,31 +220,44 @@ function getSponsors({ donations }) {
     .map(({ discordId }) => discordId);
 }
 
-/** The stat and SkyBlock level in a profile, with null for what the API doesn't show. */
+/** The stat in a profile, or null when the API doesn't show it. */
 function measure(profile, stat) {
-  const [value, level] = [STATS[stat].getValue, getSkyblockLevel].map((getValue) => getValue(profile ?? {})).map((number) => (Number.isFinite(number) ? number : null));
-  return { value, level };
+  const value = STATS[stat].getValue(profile ?? {});
+  return Number.isFinite(value) ? value : null;
 }
 
-/** Puts the half with the highest SkyBlock levels in division 1. Small groups stay together. */
+const getMaxBoost = () => Math.max(config.website?.competitions?.maxBoost ?? 2, 1);
+
+/**
+ * Puts the half with the most of the stat in division 1, and small groups together. Who has less than the top of their
+ * division gets a boost, as it's slower with worse gear. Both go by what someone has in total, because that never goes down,
+ * so nobody can look weaker than they are. Whoever hides it is in division 1, without a boost.
+ */
 function assignDivisions(members) {
-  const sorted = Object.values(members).sort((a, b) => (b.level ?? -1) - (a.level ?? -1));
+  const sorted = Object.values(members)
+    .filter(({ start }) => start !== null)
+    .sort((a, b) => b.start - a.start);
   const first = sorted.length >= MIN_FOR_DIVISIONS ? Math.floor(sorted.length / 2) : sorted.length;
-  sorted.forEach((member, index) => (member.division = index < first ? 1 : 2));
+  for (const member of Object.values(members)) Object.assign(member, { division: 1, boost: 1 });
+  for (const [index, division] of [sorted.slice(0, first), sorted.slice(first)].entries()) {
+    for (const member of division) {
+      // Dividing by 0 gives infinity, so who starts from nothing gets the full boost. Nobody does when the top has nothing either.
+      const boost = division[0].start > 0 ? Math.min(Math.sqrt(division[0].start / member.start), getMaxBoost()) : 1;
+      Object.assign(member, { division: index + 1, boost: Number(boost.toFixed(2)) });
+    }
+  }
 }
 
-/** Each division's members by what they gained. Null is for who has no data yet. */
+/** Each division's members by their score, which is what they gained times their boost. Null is for who has no data yet. */
 function getStandings({ members }) {
   const divisions = [1, 2].map((number) => {
     const list = Object.entries(members)
       .filter(([, member]) => member.division === number)
-      .map(([uuid, { username, level, start, latest }]) => ({
-        uuid,
-        username,
-        level,
-        gain: start === null || latest === null ? null : Number(Math.max(latest - start, 0).toFixed(2))
-      }))
-      .sort((a, b) => (b.gain ?? -1) - (a.gain ?? -1));
+      .map(([uuid, { username, start, latest, boost }]) => {
+        const gain = start === null || latest === null ? null : Math.round(Math.max(latest - start, 0));
+        return { uuid, username, start, boost, gain, score: gain === null ? null : Math.round(gain * boost) };
+      })
+      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
     return { number, members: list };
   });
   return divisions.filter((division) => division.members.length > 0);
@@ -264,7 +276,14 @@ function getWinners(competition, pool) {
     const total = PRIZES.slice(0, winners.length).reduce((sum, share) => sum + share, 0);
     return {
       number,
-      winners: winners.map(({ uuid, username, gain }, index) => ({ uuid, username, gain, prize: Math.floor((pool / divisions.length) * (PRIZES[index] / total)) }))
+      winners: winners.map(({ uuid, username, gain, boost, score }, index) => ({
+        uuid,
+        username,
+        gain,
+        boost,
+        score,
+        prize: Math.floor((pool / divisions.length) * (PRIZES[index] / total))
+      }))
     };
   });
 }
@@ -320,6 +339,7 @@ function describeCompetition() {
     holders: getHolders(),
     prizes: PRIZES,
     sponsorMinimum: getSponsorMinimum(),
+    maxBoost: getMaxBoost(),
     maxBans: MAX_BANS,
     options: getOptions(data).map((stat) => ({ id: stat, name: STATS[stat].name })),
     bans: bans.map(({ uuid, username, stat }) => ({ uuid, name: username, stat: STATS[stat].name })),
@@ -336,8 +356,9 @@ function describeCompetition() {
       updatedAt: current.updatedAt ?? current.start,
       divisions: getStandings(current).map(({ number, members }) => ({
         number,
-        minLevel: Math.floor(Math.min(...members.map(({ level }) => level ?? 0))),
-        members: members.map(({ uuid, username, gain }) => ({ uuid, name: username, gain }))
+        // The least that someone in it started with.
+        from: Math.min(...members.map(({ start }) => start).filter((start) => start !== null)),
+        members: members.map(({ uuid, username, gain, boost, score }) => ({ uuid, name: username, gain, boost, score }))
       }))
     },
     pool: sumPledges(pledges.filter((pledge) => pledge.received)),
@@ -347,7 +368,10 @@ function describeCompetition() {
       start,
       end,
       pool,
-      divisions: divisions.map(({ number, winners }) => ({ number, winners: winners.map(({ username, gain, prize }) => ({ name: username, gain, prize })) }))
+      divisions: divisions.map(({ number, winners }) => ({
+        number,
+        winners: winners.map(({ username, gain, boost, score, prize }) => ({ name: username, gain, boost, score, prize }))
+      }))
     }))
   };
 }
@@ -361,6 +385,7 @@ module.exports = {
   changeWeek,
   describeCompetition,
   findPledge,
+  getMaxBoost,
   getNextStart,
   getSponsors,
   getStandings,

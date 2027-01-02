@@ -1,7 +1,7 @@
 // Runs the weekly guild competitions: looks up who takes part, changes to a new one every Monday at midnight Eastern, and
 // posts the results on Discord. What it knows is saved after every member, so it goes on where it stopped after a restart.
 
-const { STATS, changeWeek, getNextStart, getSponsors, loadCompetition, measure, pickStat, updateCompetition } = require("../../contracts/competition.js");
+const { STATS, changeWeek, getMaxBoost, getNextStart, getSponsors, loadCompetition, measure, pickStat, updateCompetition } = require("../../contracts/competition.js");
 const { getLatestProfile } = require("../../../API/functions/getLatestProfile.js");
 const hypixelRebornAPI = require("../../contracts/API/HypixelRebornAPI.js");
 const { isSkyblockApiError } = require("../../contracts/rankRules.js");
@@ -36,11 +36,11 @@ async function fetchProfiles(uuid) {
 function updateMember(member, stat, profiles) {
   if (member.start === null) {
     // The first time their API shows it is where they start.
-    const { value, level } = measure(profiles.get(profiles.bestId), stat);
-    Object.assign(member, { profileId: profiles.bestId, level: member.level ?? level, start: value, latest: value });
+    const value = measure(profiles.get(profiles.bestId), stat);
+    Object.assign(member, { profileId: profiles.bestId, start: value, latest: value });
     return;
   }
-  const { value } = measure(profiles.get(member.profileId), stat);
+  const value = measure(profiles.get(member.profileId), stat);
   if (value !== null) member.latest = value;
 }
 
@@ -93,7 +93,7 @@ async function startNextWeek(pause = CHANGE_PAUSE_MS) {
   });
 
   const addMember = (data, uuid) => {
-    data.next.members[uuid] = { username: data.entrants[uuid].username, profileId: null, level: null, start: null, latest: null };
+    data.next.members[uuid] = { username: data.entrants[uuid].username, profileId: null, start: null, latest: null };
   };
   const checkMember = (data, uuid, profiles) => {
     const member = data.current?.members[uuid];
@@ -133,8 +133,8 @@ function buildResults({ stat, pool, held, sponsors, divisions }) {
       name: divisions.length > 1 ? `Division ${number}` : "Winners",
       value: winners
         .map(
-          ({ username, gain, prize }, index) =>
-            `${["🥇", "🥈", "🥉"][index]} **${escape(username)}** +${formatNumber(gain)} ${unit}${prize > 0 ? `, wins ${formatNumber(prize)} coins` : ""}`
+          ({ username, gain, boost, score, prize }, index) =>
+            `${["🥇", "🥈", "🥉"][index]} **${escape(username)}** +${formatNumber(gain)} ${unit}${boost > 1 ? ` × ${boost} = ${formatNumber(score)}` : ""}${prize > 0 ? `, wins ${formatNumber(prize)} coins` : ""}`
         )
         .join("\n")
     });
@@ -155,7 +155,7 @@ function buildStart({ stat, end, members }) {
   return new Embed()
     .setTitle(`New competition: ${STATS[stat].name}`)
     .setDescription(
-      `Gain the most before <t:${Math.floor(end / 1000)}:F>. ${entrants} members are taking part.\n\nWant in next week, or to add to the prize pool? ${getLink()}`
+      `Gain the most before <t:${Math.floor(end / 1000)}:F>. ${entrants} members are taking part. Who starts with less gets a boost of up to ${getMaxBoost()}x.\n\nWant in next week, or to add to the prize pool? ${getLink()}`
     );
 }
 

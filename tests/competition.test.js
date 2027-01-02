@@ -145,7 +145,7 @@ describe("weekly competitions", () => {
       start: now,
       end: MONDAY + 2 * WEEK,
       checked: ["a"],
-      members: { a: { username: "a", profileId: "main", level: 100, start: 7, latest: 7 } }
+      members: { a: { username: "a", profileId: "main", start: 7, latest: 7 } }
     };
     fs.writeFileSync("data/competition.json", JSON.stringify(changing));
     getLatestProfile.mockClear();
@@ -207,21 +207,50 @@ describe("weekly competitions", () => {
     expect(() => competition.leaveCompetition("b")).toThrow(/aren't taking part/);
   });
 
-  it("splits larger groups by level, and the pool between them", () => {
-    const members = Object.fromEntries(
-      [50, 400, 100, 300, null, 200, 250].map((level, index) => [`p${index}`, { username: `p${index}`, level, start: 0, latest: (index + 1) * 10 }])
-    );
-    competition.assignDivisions(members);
-    const week = { members };
-    expect(competition.getStandings(week).map(({ members }) => members.map(({ level }) => level))).toEqual([
-      [250, 300, 400],
-      [200, null, 100, 50]
+  it("splits larger groups by what they have of the stat, and boosts who has less", () => {
+    const week = (starts) => {
+      const members = Object.fromEntries(starts.map((start, index) => [`p${index}`, { username: `p${index}`, start, latest: start === null ? null : start + 1000 }]));
+      competition.assignDivisions(members);
+      return { members };
+    };
+    const describe = (starts) => competition.getStandings(week(starts)).map(({ members }) => members.map(({ start, score }) => [start, score]));
+    // Who hides it doesn't get an easier division, a boost, or someone else's place in division 1.
+    expect(describe([50, 400, 100, 300, null, 200, 0])).toEqual([
+      [
+        [200, 1410],
+        [300, 1150],
+        [400, 1000],
+        [null, null]
+      ],
+      [
+        [50, 1410],
+        [0, 2000],
+        [100, 1000]
+      ].sort((a, b) => b[1] - a[1])
     ]);
-    const winners = competition.getWinners(week, 200);
+    expect(describe([1e6, 10])).toEqual([
+      [
+        [10, 2000],
+        [1e6, 1000]
+      ]
+    ]);
+    expect(describe([0, 0])).toEqual([
+      [
+        [0, 1000],
+        [0, 1000]
+      ]
+    ]);
+    const winners = competition.getWinners(week([1, 2, 3, 4, 5, 6]), 200);
     expect(winners.map(({ winners }) => winners.map(({ prize }) => prize))).toEqual([
       [60, 30, 10],
       [60, 30, 10]
     ]);
+  });
+
+  it("knows a beginner from someone with a hidden API", () => {
+    const profile = { player_data: { experience: { SKILL_MINING: 5 } }, slayer: { slayer_bosses: {} } };
+    expect(["mining", "fishing", "slayer", "catacombs"].map((stat) => competition.measure(profile, stat))).toEqual([5, 0, 0, null]);
+    expect(competition.measure(undefined, "mining")).toBeNull();
   });
 
   it("reads coins, and only takes real amounts", () => {
