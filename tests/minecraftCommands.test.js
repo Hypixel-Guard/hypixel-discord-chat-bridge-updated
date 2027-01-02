@@ -3,14 +3,16 @@ const { describe, it, expect, beforeEach, afterEach } = require("@jest/globals")
 jest.mock("../config.json", () => require("../config.example.json"), { virtual: true });
 
 // Some commands download data while loading, which these tests don't need.
-jest.mock("axios", () => ({ get: () => new Promise(() => {}) }));
+jest.mock("axios", () => ({
+  get: (url) => (url.endsWith("/election") ? Promise.resolve({ data: { mayor: { name: "Diana" } } }) : new Promise(() => {}))
+}));
 jest.mock("skyhelper-networth", () => ({ NetworthManager: class {}, ProfileNetworthCalculator: class {} }));
 
 jest.mock("../src/minecraft/constants/words.js", () => ({ getRandomWord: () => "castle", scrambleWord: () => "elcast" }));
 
 let mockProfile = {};
 jest.mock("../API/functions/getLatestProfile.js", () => ({
-  getLatestProfile: async () => ({ username: "Alex", profile: mockProfile, profileData: {} })
+  getLatestProfile: async (username) => ({ username, profile: mockProfile, profileData: {} })
 }));
 jest.mock("../src/contracts/commandBlacklist.js", () => ({ isPlayerBlacklisted: async () => false }));
 jest.mock("../src/contracts/commandStats.js", () => ({ recordCommandUse() {} }));
@@ -109,6 +111,48 @@ describe("command replies", () => {
   it("!fairysouls says when there is no data", async () => {
     mockProfile = {};
     expect(await reply("fairysouls", "!fairysouls")).toBe("Alex has no Fairy Soul data.");
+  });
+});
+
+describe("dungeon commands", () => {
+  it("!m7 and the other floors show completions and best times", async () => {
+    mockProfile = {
+      dungeons: {
+        dungeon_types: {
+          catacombs: { tier_completions: { 7: 3 }, fastest_time_s: { 7: 300000 } },
+          master_catacombs: { tier_completions: { 7: 1234 }, fastest_time_s: { 7: 290000 }, fastest_time_s_plus: { 7: 281000 } }
+        }
+      }
+    };
+
+    expect(await reply("floor", "!m7 Steve")).toBe("Steve's M7: 1,234 completions | Best S+: 4m 41s | Best S: 4m 50s");
+    expect(await reply("floor", "!F7")).toBe("Alex's F7: 3 completions | Best S+: none | Best S: 5m");
+    expect(await reply("floor", "!f1")).toBe("Alex has never completed F1.");
+    expect(await reply("floor", "!floor")).toMatch(/^Use the floor/);
+  });
+
+  it("!rtca counts runs until every class is there", () => {
+    const { calculateRuns } = require("../src/minecraft/commands/runsTillClassAverageCommand.js");
+    // Level 3 takes 50 + 75 + 110 = 235 XP. A run gives 100 to the class played and 25 to the other.
+    expect(calculateRuns({ mage: 235, tank: 235 }, { mage: 100, tank: 100 }, 3)).toEqual({ total: 0, byClass: { mage: 0, tank: 0 } });
+    expect(calculateRuns({ mage: 235, tank: 0 }, { mage: 100, tank: 100 }, 3)).toEqual({ total: 3, byClass: { mage: 0, tank: 3 } });
+    expect(calculateRuns({ mage: 0, tank: 0 }, { mage: 0.001, tank: 0.001 }, 50)).toBeNull();
+  });
+
+  it("!rtca takes the floor with or without a username", async () => {
+    const experience = 569809640 - 1;
+    mockProfile = { dungeons: { player_classes: Object.fromEntries(["healer", "mage", "berserk", "archer", "tank"].map((name) => [name, { experience }])) } };
+
+    expect(await reply("runsTillClassAverage", "!rtca")).toBe("Alex needs about 1 M7 runs for class average 50, with all XP boosts (Healer 1)");
+    expect(await reply("runsTillClassAverage", "!rtca Steve m6 50")).toMatch(/^Steve needs about 1 M6/);
+    expect(await reply("runsTillClassAverage", "!rtca m6 40")).toBe("Alex already has class average 40.");
+    expect(await reply("runsTillClassAverage", "!rtca Steve f7")).toMatch(/^Usage/);
+  });
+
+  it("no two commands share a name or alias", () => {
+    const { commands } = new CommandHandler({});
+    const names = [...commands.values()].flatMap((command) => [command.name, ...new Set((command.aliases ?? []).filter((alias) => alias !== command.name))]);
+    expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
   });
 });
 

@@ -6,6 +6,7 @@ const config = require("../../../config.json");
 const { isLinkedMember, isGuildMember, isVerifiedMember } = require("../../contracts/verificaiton.js");
 const { isStaffCommand, formatInput, logStaffAction } = require("../../contracts/staffCommandLog.js");
 const { recordGuildJoinSource } = require("../../contracts/guildJoinAttribution.js");
+const { getSuggestions } = require("../../contracts/guildSuggestions.js");
 const { recordCommandUse } = require("../../contracts/commandStats.js");
 
 function extractJoinRequestUsername(interaction) {
@@ -90,12 +91,23 @@ module.exports = {
         // Counted once every permission check has passed, so refused attempts don't count.
         recordCommandUse("discord", interaction.commandName);
         await command.execute(interaction);
-      } else if (interaction.isButton()) {
+      } else if (interaction.isAutocomplete?.()) {
+        const command = interaction.client.commands.get(interaction.commandName);
+        const allowed = command !== undefined && (command.moderatorOnly !== true || isModerator(interaction));
+        // Suggestions are only a help, so if they fail the name can still be typed out.
+        await interaction.respond(allowed ? await getSuggestions(interaction).catch(() => []) : []).catch(() => {});
+      } else if (interaction.isButton() || interaction.isStringSelectMenu?.() || interaction.isModalSubmit?.()) {
+        // Buttons, menus and forms that belong to a command have a customId starting with its componentPrefix.
         const componentCommand = [...interaction.client.commands.values()].find(
-          (command) => typeof command.isGexpButton === "function" && command.isGexpButton(interaction.customId)
+          (command) => command.componentPrefix && interaction.customId.startsWith(`${command.componentPrefix}:`)
         );
         if (componentCommand) {
-          await componentCommand.handleButton(interaction, isModerator(interaction));
+          const action = componentCommand.describeComponent?.(interaction);
+          if (action) {
+            staffLog = { ...action, status: "success" };
+          }
+
+          await componentCommand.handleComponent(interaction, isModerator(interaction));
           return;
         }
 
@@ -143,7 +155,7 @@ module.exports = {
       if (interaction.replied || interaction.deferred) {
         await interaction.editReply({ embeds: [errorEmbed] });
       } else {
-        await interaction.reply({ embeds: [errorEmbed] });
+        await interaction.reply({ embeds: [errorEmbed], ephemeral: true });
       }
 
       if (error instanceof HypixelDiscordChatBridgeError === false) {

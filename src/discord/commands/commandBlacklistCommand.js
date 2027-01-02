@@ -2,7 +2,7 @@ const { SuccessEmbed } = require("../../contracts/embedHandler.js");
 const { addToBlacklist, removeFromBlacklist } = require("../../contracts/commandBlacklist.js");
 
 module.exports = {
-  name: "commandblacklist",
+  name: "command-blacklist",
   description: "Add or remove users from the Minecraft (!) command blacklist.",
   moderatorOnly: true,
   options: [

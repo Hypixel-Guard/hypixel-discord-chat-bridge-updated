@@ -172,14 +172,11 @@ function renderSession(session) {
   return { embeds: [buildSummary(session), rankingEmbed], components: buildComponents(session, pageCount) };
 }
 
-function isGexpButton(customId) {
-  return customId.startsWith("gexp:");
-}
-
 module.exports = {
   // Shared with the weekly report so both format members the same way.
   formatting: { activityIndicator, formatMembership, formatNumber, inactiveMark, safeUsername },
   name: "gexp",
+  componentPrefix: "gexp",
   description: "Report guild member GEXP activity.",
   publicReply:true,
   moderatorOnly: true,
@@ -264,7 +261,7 @@ module.exports = {
     await interaction.editReply(renderSession(session));
   },
 
-  async handleButton(interaction, isModerator) {
+  async handleComponent(interaction, isModerator) {
     const [, sessionId, action] = interaction.customId.split(":");
     const session = sessions.get(sessionId);
     if (!session || session.expiresAt < Date.now()) {
@@ -291,6 +288,5 @@ module.exports = {
   activityIndicator,
   buildAllLines,
   buildBelowLines,
-  isGexpButton,
   renderSession
 };
