@@ -8,19 +8,23 @@ jest.mock(
   "../config.json",
   () => {
     const config = JSON.parse(JSON.stringify(require("../config.example.json")));
+    config.discord.channels.loggingChannel = "log";
     config.verification.inactivity = { enabled: true, channel: "1", maxInactivityTime: 30 };
     return config;
   },
   { virtual: true }
 );
-jest.mock("../src/contracts/API/mowojangAPI.js", () => ({ getUsername: async () => "Alex" }));
+jest.mock("../src/contracts/API/mowojangAPI.js", () => ({
+  getUsername: async (uuid) => ({ alt: "Alex", griefer: "Griefer" })[uuid] ?? "Alex",
+  getUUID: async (name) => ({ alex: "alt", griefer: "griefer" })[name.toLowerCase()] ?? Promise.reject("Invalid username.")
+}));
 
 const config = require("../config.json");
 const { startWebsiteRequests } = require("../src/minecraft/other/websiteRequests.js");
 
 describe("requests from the website", () => {
   const root = process.cwd();
-  let folder, socket, server, send, onChange;
+  let folder, socket, server, send, log, onChange, roles;
 
   const post = (data, url = "/inactivity") =>
     new Promise((resolve, reject) => {
@@ -40,9 +44,20 @@ describe("requests from the website", () => {
     fs.mkdirSync("data");
     fs.writeFileSync("data/linked.json", JSON.stringify({ main: "200", alt: "200", other: "300" }));
     config.verification.inactivity.enabled = true;
-    send = jest.fn();
+    send = jest.fn().mockResolvedValue({});
+    log = jest.fn();
     onChange = jest.fn();
-    global.client = { channels: { cache: new Map([["1", { send }]]) } };
+    roles = { 100: [config.discord.commands.commandRole], 200: [] };
+    const fetch = async ({ user }) => (roles[user] ? { roles: { cache: new Map(roles[user].map((id) => [id, {}])) } } : Promise.reject(new Error("Unknown Member")));
+    global.client = {
+      channels: {
+        cache: new Map([
+          ["1", { send }],
+          ["log", { send: log }]
+        ])
+      },
+      guilds: { cache: new Map([[config.discord.bot.serverID, { members: { fetch } }]]) }
+    };
     socket = path.join(folder, "bot.sock");
     // Left behind by a bot that was stopped.
     fs.writeFileSync(socket, "");
@@ -90,5 +105,72 @@ describe("requests from the website", () => {
     expect((await post({}, "/other")).status).toBe(404);
     config.verification.inactivity.enabled = false;
     expect((await post({ discordId: "200", days: 1, reason: "" })).error).toMatch(/turned off/);
+  });
+
+  describe("from staff", () => {
+    const staff = (action, data) => post({ discordId: "100", ...data }, `/staff/${action}`);
+    const logged = () => log.mock.calls.map(([{ embeds }]) => embeds[0].data.description);
+    const blacklist = () => JSON.parse(fs.readFileSync("data/blacklist.json", "utf8"));
+
+    it("adds and ends inactivity notices, and writes who did it in the staff log", async () => {
+      expect(await staff("inactivity/add", { username: "alex", days: null, reason: "moving" })).toEqual({ status: 200, done: true });
+      expect(saved()).toEqual({ alt: { id: "200", reason: "moving", expire: null, addedBy: "100" } });
+      expect(await staff("inactivity/remove", { username: "Alex" })).toEqual({ status: 200, done: true });
+      expect(saved()).toEqual({});
+      expect((await staff("inactivity/remove", { username: "Alex" })).error).toMatch(/isn't on an inactivity notice/);
+
+      expect(logged()).toEqual([
+        "<@100> ran `inactivity add (website) Alex, no end date, reason: moving`",
+        "<@100> ran `inactivity remove (website) Alex`",
+        expect.stringContaining("Refused")
+      ]);
+      expect(onChange).toHaveBeenCalledTimes(2);
+    });
+
+    it("adds to, changes and takes off the blacklist", async () => {
+      await staff("blacklist/add", { username: "Griefer", reason: "griefing" });
+      expect(blacklist()).toEqual([expect.objectContaining({ uuid: "griefer", username: "Griefer", discordId: null, reason: "griefing", addedBy: "100" })]);
+      expect((await staff("blacklist/add", { username: "Griefer", reason: "again" })).error).toMatch(/already/);
+
+      const { id } = blacklist()[0];
+      await staff("blacklist/reason", { id, reason: "worse" });
+      expect(blacklist()[0].reason).toBe("worse");
+      await staff("blacklist/remove", { id });
+      expect(blacklist()).toEqual([]);
+      expect((await staff("blacklist/remove", { id })).error).toMatch(/anymore/);
+    });
+
+    it.each([
+      ["a member without the role", { discordId: "200" }],
+      ["someone who left the server", { discordId: "300" }],
+      ["a made-up id", { discordId: { $ne: 1 } }]
+    ])("does nothing for %s", async (_, who) => {
+      const reply = await staff("blacklist/add", { username: "Griefer", reason: "x", ...who });
+      expect(reply).toEqual({ status: 400, error: "You don't have permission to do that." });
+      expect(fs.existsSync("data/blacklist.json")).toBe(false);
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it("notices at once when the role is gone", async () => {
+      await staff("blacklist/add", { username: "Griefer", reason: "x" });
+      roles[100] = [];
+      expect((await staff("blacklist/remove", { id: blacklist()[0].id })).error).toMatch(/permission/);
+      expect(blacklist()).toHaveLength(1);
+    });
+
+    it.each([
+      ["inactivity/add", { username: "Nobody", days: 1, reason: "" }, /Couldn't find/],
+      ["inactivity/add", { username: "a b", days: 1, reason: "" }, /valid Minecraft username/],
+      ["inactivity/add", { username: "Alex", reason: "" }, /whole number/],
+      ["blacklist/add", { username: "Griefer", reason: " " }, /give a reason/],
+      ["blacklist/reason", { id: "unknown", reason: "x" }, /anymore/]
+    ])("refuses a bad %s", async (action, data, error) => {
+      expect(await staff(action, data)).toEqual({ status: 400, error: expect.stringMatching(error) });
+    });
+
+    it("doesn't know other staff requests", async () => {
+      expect((await staff("kick", {})).status).toBe(404);
+      expect((await post({}, "/toString")).status).toBe(404);
+    });
   });
 });

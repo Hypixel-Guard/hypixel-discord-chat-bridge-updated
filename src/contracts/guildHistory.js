@@ -1,5 +1,6 @@
 // Who joined, left, was kicked, promoted or demoted, for the guild website. Kept in data/guildHistory.json:
 // - `events`: what happened, oldest first.
+// - `since`: when the bot began, in milliseconds.
 // - `members`: who was in the guild at the last look, with their rank. What the bot missed while it was offline
 //   shows up as a difference from this.
 
@@ -60,6 +61,10 @@ function checkGuildHistory(guild, getName, now = Date.now()) {
   const recent = new Set(history.events.filter((event) => now - event.at < SETTLE_MS).map((event) => event.uuid));
   // The guild master isn't in Hypixel's list of ranks.
   const priority = (name) => guild.ranks?.find((rank) => rank.name.toLowerCase() === name.toLowerCase())?.priority ?? Infinity;
+
+  // Joins that were only noticed later can be from before the bot began.
+  const seen = history.events.filter((event) => event.type !== "join" || event.approximate === undefined);
+  history.since ??= Math.min(now, ...seen.map((event) => event.at));
 
   const members = {};
   for (const { uuid, rank = null, joined } of guild.members) {
