@@ -177,7 +177,6 @@ function receivePledge({ id, holder, staffId }) {
   updateCompetition((data) => {
     const pledge = findPledge(id, data);
     if (pledge.received) refuse("Those coins were already handed in.");
-    if (pledge.discordId === staffId) refuse("Someone else on staff has to confirm your own coins.");
     pledge.received = { holder, by: staffId, at: Date.now() };
     const { discordId, uuid, username, amount } = pledge;
     data.donations.push({ id, discordId, uuid, username, amount, at: Date.now() });
