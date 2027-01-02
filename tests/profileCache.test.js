@@ -42,6 +42,17 @@ describe("profile cache", () => {
     expect(garden).toEqual({ garden_experience: 5 });
   });
 
+  it("passes the profiles on for the daily stats, without failing when that fails", async () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    const profiles = jest.fn().mockRejectedValue("full disk");
+    require("../src/contracts/fetchedStats.js").onFetchedStats({ profiles });
+
+    await expect(getLatestProfile(A)).resolves.toMatchObject({ uuid: A });
+    await new Promise(setImmediate);
+    expect(profiles).toHaveBeenCalledWith(A, [expect.objectContaining({ profile_id: "P1" })]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("full disk"));
+  });
+
   it("requests each thing only once", async () => {
     await getLatestProfile(A, { museum: true, garden: true });
     await getLatestProfile(A, { museum: true, garden: true });
