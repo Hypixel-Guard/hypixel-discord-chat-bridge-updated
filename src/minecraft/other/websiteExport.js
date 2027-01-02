@@ -3,6 +3,7 @@
 // - `staffFile` has what the website only shows after a Discord login: everything to staff, and to members what's about them.
 
 const { loadInactivity, isNoticeActive } = require("../../contracts/inactivity.js");
+const { checkGuildHistory, loadGuildHistory } = require("../../contracts/guildHistory.js");
 const { getCommandStats } = require("../../contracts/commandStats.js");
 const { calculateMemberActivity } = require("../../contracts/gexpActivity.js");
 const { startWebsiteRequests } = require("./websiteRequests.js");
@@ -135,6 +136,7 @@ async function buildStaffData(guild, history, { refresh = true } = {}) {
       addedBy: discordUser(entry.addedBy),
       addedAt: entry.addedAt ?? null
     })),
+    history: loadGuildHistory().events.map(({ uuid, username, ...event }) => ({ uuid, name: history.members[uuid]?.username ?? username, ...event })),
     commands: { since: getCommandStats().since, week: commands(7), month: commands(30), all: commands(null) }
   };
 }
@@ -162,7 +164,10 @@ async function exportWebsiteData({ file, staffFile } = config.website) {
   writeData(file, buildWebsiteData(guild, history), 0o644);
 
   latest = { guild, history };
-  if (staffFile) await writeStaffData(staffFile);
+  if (!staffFile) return;
+
+  checkGuildHistory(guild, (uuid) => history.members[uuid]?.username);
+  await writeStaffData(staffFile);
 }
 
 let started = false;

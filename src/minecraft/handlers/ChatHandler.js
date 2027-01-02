@@ -9,6 +9,7 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
 const updateCommand = require("../../discord/commands/updateCommand.js");
 const { checkGuildCapacity } = require("../other/guildCapacityMonitor.js");
 const { takeGuildJoinSource } = require("../../contracts/guildJoinAttribution.js");
+const { parseRankChange, recordGuildEvent } = require("../../contracts/guildHistory.js");
 const { lookUpJoinSource } = require("../other/guildLogLookup.js");
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const hypixel = require("../../contracts/API/HypixelRebornAPI.js");
@@ -121,6 +122,7 @@ class StateHandler extends eventHandler {
 
     if (this.isJoinMessage(message)) {
       const username = this.getUsernameFromEventMessage(message);
+      const joinedAt = Date.now();
       setTimeout(() => this.tryToUpdateUser(username), 15000);
       setTimeout(() => {
         checkGuildCapacity().catch((error) => console.error(`Unable to check guild capacity: ${error.message}`));
@@ -140,13 +142,16 @@ class StateHandler extends eventHandler {
       // otherwise read from Hypixel's guild log once it has recorded the join.
       const logJoin = async () => {
         let addedBy;
+        let by = null;
         const source = takeGuildJoinSource(username);
         if (source) {
+          by = `@${source.discordName}`;
           addedBy = `Added by: <@${source.discordId}> (${source.discordName}), who ${source.method}`;
         } else {
           await delay(4000);
           try {
             const entry = await lookUpJoinSource(username);
+            by = entry?.actor ?? null;
             addedBy = entry
               ? `Added by: ${entry.actor.replace(/_/g, "\\_")} (in-game: "${entry.actor} ${entry.action}", ${entry.time})`
               : "Added by: unknown (not found in the guild log)";
@@ -155,6 +160,7 @@ class StateHandler extends eventHandler {
           }
         }
 
+        recordGuildEvent({ type: "join", username, at: joinedAt, by });
         return this.minecraft.broadcastHeadedEmbed({ ...broadcastMessage, message: `${broadcastMessage.message}\n${addedBy}`, channel: "Logger" });
       };
 
@@ -166,6 +172,7 @@ class StateHandler extends eventHandler {
 
     if (this.isLeaveMessage(message)) {
       const username = this.getUsernameFromEventMessage(message);
+      recordGuildEvent({ type: "leave", username });
       setTimeout(() => this.tryToUpdateUser(username), 15000);
 
       const broadcastMessage = {
@@ -194,6 +201,7 @@ class StateHandler extends eventHandler {
 
       // Hypixel's message reads "[RANK] Player was kicked from the guild by [RANK] Staff!"
       const kickedBy = message.match(/was kicked from the guild by (?:\[[^\]]+\] )?([A-Za-z0-9_]{1,16})/)?.[1] ?? "unknown";
+      recordGuildEvent({ type: "kick", username, by: kickedBy === "unknown" ? null : kickedBy });
 
       return [
         this.minecraft.broadcastHeadedEmbed({ ...broadcastMessage, message: `${broadcastMessage.message}\nKicked by: ${kickedBy.replace(/_/g, "\\_")}`, channel: "Logger" }),
@@ -203,6 +211,7 @@ class StateHandler extends eventHandler {
 
     if (this.isPromotionMessage(message)) {
       const username = this.getUsernameFromEventMessage(message);
+      recordGuildEvent({ type: "promote", username, ...parseRankChange(message) });
       const rank = message
         .replace(/\[(.*?)\]/g, "")
         .trim()
@@ -230,6 +239,7 @@ class StateHandler extends eventHandler {
 
     if (this.isDemotionMessage(message)) {
       const username = this.getUsernameFromEventMessage(message);
+      recordGuildEvent({ type: "demote", username, ...parseRankChange(message) });
       const rank = message
         .replace(/\[(.*?)\]/g, "")
         .trim()
