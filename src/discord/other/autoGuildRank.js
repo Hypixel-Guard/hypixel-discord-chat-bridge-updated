@@ -1,6 +1,7 @@
 const { getLatestProfile } = require("../../../API/functions/getLatestProfile.js");
 const { getPlayerVariableStats } = require("../../contracts/getVariableStats.js");
 const hypixelRebornAPI = require("../../contracts/API/HypixelRebornAPI.js");
+const { runGuildAction } = require("../../contracts/guildAction.js");
 const { titleCaseCamel } = require("../../contracts/helperFunctions.js");
 const { getUsername } = require("../../contracts/API/mowojangAPI.js");
 const config = require("../../../config.json");
@@ -58,17 +59,25 @@ async function logAutoRank(embed) {
   });
 }
 
+function buildFailedEmbed(failed) {
+  return {
+    color: 16705372,
+    title: `Auto rank couldn't change ${failed.length} member(s)`,
+    description: failed.join("\n").slice(0, 4096)
+  };
+}
+
 let running = false;
 
 /**
  * Checks every guild member against the rules and promotes or demotes them by one rank.
  * Rules are tried in config order and only the first one that applies is used for each member.
  * @param {{ dryRun?: boolean, demotions?: boolean }} [options] With dryRun, nothing is changed in-game or logged; the result says
- * what would happen. With demotions false, demote rules are skipped.
- * @returns {Promise<{ checked: number, changes: { action: string, username: string, rank: string, rule: string }[], skipped: string[], errors: string[] }>}
+ * what would happen. With demotions false, demote rules are skipped. `changes` only has what Hypixel confirmed, the rest is in `failed`.
+ * @returns {Promise<{ checked: number, changes: { action: string, username: string, rank: string, rule: string }[], failed: string[], skipped: string[], errors: string[] }>}
  */
 async function runAutoGuildRank({ dryRun = false, demotions = true } = {}) {
-  const result = { checked: 0, changes: [], skipped: [], errors: [] };
+  const result = { checked: 0, changes: [], failed: [], skipped: [], errors: [] };
 
   if (bot === undefined || !bot?.username || bot._client?.chat === undefined) {
     throw new Error("The Minecraft bot is not connected.");
@@ -147,14 +156,22 @@ async function runAutoGuildRank({ dryRun = false, demotions = true } = {}) {
           break;
         }
 
-        result.changes.push({ action, username, rank: member.rank, rule: rule.name ?? "unnamed" });
-        if (!dryRun) {
+        const change = { action, username, rank: member.rank, rule: rule.name ?? "unnamed" };
+        if (dryRun) {
+          result.changes.push(change);
+        } else {
           if (bot === undefined || bot._client?.chat === undefined) {
             throw new Error("The Minecraft bot disconnected during auto rank.");
           }
 
-          bot.chat(`/g ${action} ${username}`);
-          await logAutoRank(buildAutoRankEmbed({ action, username, oldRank: member.rank, rule, stats })).catch((error) => console.error(error));
+          try {
+            await runGuildAction(action, username);
+            result.changes.push(change);
+            await logAutoRank(buildAutoRankEmbed({ action, username, oldRank: member.rank, rule, stats })).catch((error) => console.error(error));
+          } catch (error) {
+            // One refusal shouldn't stop the run. These are logged together at the end.
+            result.failed.push(`**${username}** (${member.rank}), ${action}: ${error?.message ?? error}`);
+          }
           rankChanged = true;
           await delay(3000);
         }
@@ -168,6 +185,9 @@ async function runAutoGuildRank({ dryRun = false, demotions = true } = {}) {
     }
   } finally {
     running = false;
+    if (result.failed.length > 0) {
+      await logAutoRank(buildFailedEmbed(result.failed)).catch((error) => console.error(error));
+    }
   }
 
   return result;
@@ -178,7 +198,7 @@ if (config.minecraft.guildAutoRank?.enabled) {
   cron.schedule(`0 */${config.minecraft.guildAutoRank.interval} * * *`, () => {
     // Demotions only run on the schedule once `scheduledDemotions` is turned on; /autorank can always do them.
     runAutoGuildRank({ demotions: config.minecraft.guildAutoRank.scheduledDemotions === true })
-      .then((result) => console.discord(`AutoGuildRank checked ${result.checked} members, ${result.changes.length} rank change(s).`))
+      .then((result) => console.discord(`AutoGuildRank checked ${result.checked} members, ${result.changes.length} rank change(s), ${result.failed.length} failed.`))
       .catch((error) => console.error(error));
   });
 }
